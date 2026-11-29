@@ -22,7 +22,7 @@ validates an account ID and private credential against a persistent account
 store. A password-protected Boost TCP server without this callback refuses to
 start, and password-only handshakes are always rejected.
 The callback may run concurrently for separate connections and must be thread-safe.
-Set both fields on `ClientConfig::setAccountCredentials`. The initial TLS
+Set both fields on `ClientConfig::setAccountCredentials`. The initial Boost TCP
 frame then contains eight zero bytes, `NXAC`, an eight-byte random handshake
 ID, one-byte lengths for the shared password, account ID, and credential,
 followed by those three byte strings in that order. Each field is at most 255
@@ -55,7 +55,7 @@ only while the handshake is pending, from the handshake's source IP, and
 consumes the credential atomically. It rejects normal commands until this
 proof succeeds. A session token alone cannot claim the switched socket; a
 second socket cannot replace an active session. Later requests on the accepted
-socket must retain the same client ID. TLS protects the switch credential in `tls` and password-protected modes. In plaintext `default_mode`, a network observer can see it.
+socket must retain the same client ID. TLS protects the switch credential when enabled. In plaintext modes, a network observer can see it.
 The switch proof changes the Boost TCP wire protocol, so the client and server
 must both use versions that implement it.
 
@@ -124,7 +124,7 @@ and IDs outside the window. TLS-mode clients use a random ID for the initial
 `getting/client_id` handshake, and password-protected clients include a random
 eight-byte ID in the `NXAC` frame. Both handshake IDs share the server's bounded
 per-address replay window; duplicates are rejected before any user is created.
-TLS protects the password-mode handshake ID from modification in transit.
+TLS protects the password-mode handshake ID from modification in transit when enabled.
 
 ## Command bytes (std::vector<uint8_t>)
 
@@ -430,9 +430,9 @@ after each TLS handshake, before sending authentication or accepting a response.
 The check applies to both the initial and switched TCP connections. A missing
 identity or pin fails closed. The connection password remains the separate
 application-level client admission secret; it is no longer used as the TLS
-server identity. Password-protected mode requires pinned TLS Boost TCP on both
-the server and client. Other transports refuse to start in this mode because
-they do not implement TLS.
+server identity. Password-protected Boost TCP can run without TLS, but its
+password, account credential, and session tokens then cross the network in
+plaintext. Other transports still refuse to start in password-protected mode.
 
 Configure a persistent server identity and give clients only its pin:
 
@@ -450,6 +450,9 @@ and clients run in one process.
 
 `AuthenticationMode::tls` uses this certificate and pin without an application
 password. It requires TLS on both sides; plaintext transports reject the mode.
+`AuthenticationMode::password_protected` requires the shared password and
+account credentials. It can use plaintext Boost TCP with `setTls(false)` on
+both sides; no certificate or pin is required in that configuration.
 `AuthenticationMode::default_mode` accepts clients without credentials over
 plaintext TCP and does not require a certificate. `empty` remains a rejecting
 sentinel for an unset mode.
@@ -459,7 +462,7 @@ Configuration details:
 - The server refuses TLS connections if its certificate or private key is missing, invalid, or mismatched. The client rejects a missing or malformed 64-digit hex pin before connecting.
 - The client rejects a TLS peer with a different public key, no certificate, or a certificate outside its validity period. The server public key is independent of the connection password.
 - If only one side enables TLS, the handshake fails rather than silently downgrading to plaintext.
-- Password-protected Boost TCP refuses to start without TLS; the client also requires a valid server public-key pin. Password-protected clients and servers refuse plaintext IPv4, Unix socket, and raw UDP transports. Boost UDP accepts token-authenticated session traffic after TLS authentication, but does not encrypt it.
+- Password-protected Boost TCP accepts plaintext when both sides disable TLS. Password-protected clients and servers refuse other plaintext TCP, Unix socket, and raw UDP transports. Boost UDP accepts token-authenticated session traffic after TCP authentication, but does not encrypt it.
 - The Boost TCP client captures its TLS setting when the protocol object is constructed; changing the client API setting afterward does not downgrade an existing protocol object.
 - The handshake happens lazily on the server before the first message is read or written. The client completes the TLS handshake and verifies the pin immediately after each TCP connect.
 
@@ -565,7 +568,8 @@ returns no packet. Receivers reject encrypted broadcasts that cannot be
 decrypted instead of exposing ciphertext as application content. Message
 encryption does not grant server authority to player messages. Without a
 separate key it also provides no confidentiality from the server.
-Password-protected sessions require pinned TLS Boost TCP.
+Password-protected plaintext sessions expose the password and room key material
+to network observers; use TLS when confidentiality is needed.
 
 ## Server room storage ownership
 

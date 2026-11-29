@@ -133,11 +133,9 @@ void TCPServer::start()
         Log::critical(header(), "Password-protected Boost TCP requires an account authenticator");
         return;
     }
-    if ((getSettings().getMode() == AuthenticationMode::password_protected ||
-         getSettings().getMode() == AuthenticationMode::tls) &&
-        !getSettings().isTlsEnabled())
+    if (getSettings().getMode() == AuthenticationMode::tls && !getSettings().isTlsEnabled())
     {
-        Log::critical(header(), "This Boost TCP authentication mode requires TLS");
+        Log::critical(header(), "TLS authentication mode requires TLS");
         return;
     }
     if (!m_stopped || m_stopped->load() || m_listenThread.joinable() ||
@@ -422,9 +420,7 @@ std::string TCPServer::getClientAddress(boost::asio::ip::tcp::socket& socket)
 
 void TCPServer::handleHandshake(boost::asio::ip::tcp::socket socket, std::function<void()> onCompleted)
 {
-    if ((getSettings().getMode() == AuthenticationMode::password_protected ||
-         getSettings().getMode() == AuthenticationMode::tls) &&
-        !getSettings().isTlsEnabled())
+    if (getSettings().getMode() == AuthenticationMode::tls && !getSettings().isTlsEnabled())
         return;
     try
     {
@@ -602,9 +598,7 @@ void TCPServer::handleHandshake(boost::asio::ip::tcp::socket socket, std::functi
 
 void TCPServer::handleClient(boost::asio::ip::tcp::socket socket)
 {
-    if ((getSettings().getMode() == AuthenticationMode::password_protected ||
-         getSettings().getMode() == AuthenticationMode::tls) &&
-        !getSettings().isTlsEnabled())
+    if (getSettings().getMode() == AuthenticationMode::tls && !getSettings().isTlsEnabled())
         return;
     auto client_address = getClientAddress(socket);
     auto socket_wrapper = std::make_shared<nexilis::boost_tcp::Socket>(*m_ioContext);

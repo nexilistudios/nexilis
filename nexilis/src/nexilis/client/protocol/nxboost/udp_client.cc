@@ -93,8 +93,8 @@ UDPClient& UDPClient::operator=(UDPClient&& other)
 
 void UDPClient::start()
 {
-    // Password-protected sessions are established over pinned TLS Boost TCP;
-    // gameplay UDP is authenticated with the per-session token MAC.
+    // Gameplay UDP follows an established TCP session and is authenticated
+    // with the per-session token MAC.
     if ((getClientAPI()->getMode() != server::AuthenticationMode::default_mode &&
          getClientAPI()->getMode() != server::AuthenticationMode::password_protected &&
          getClientAPI()->getMode() != server::AuthenticationMode::tls) ||

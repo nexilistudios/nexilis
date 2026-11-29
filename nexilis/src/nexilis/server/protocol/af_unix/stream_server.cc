@@ -163,7 +163,7 @@ void StreamServer::start()
     if (getSettings().getMode() == AuthenticationMode::password_protected ||
         getSettings().getMode() == AuthenticationMode::tls)
     {
-        Log::critical("This authentication mode requires TLS Boost TCP");
+        Log::critical("This authentication mode requires Boost TCP");
         return;
     }
     if (!m_stopped || m_stopped->load() || m_receiveThread.joinable() || m_serverSocket == -1)

@@ -253,16 +253,31 @@ TEST_F(BoostTCPTest, BackToBackTlsRequestsReceiveBothResponses)
     EXPECT_FALSE(api->getActiveRooms().empty());
 }
 
-TEST_F(BoostTCPTest, PasswordModeRejectsPlaintextClient)
+TEST_F(BoostTCPTest, PasswordModeAcceptsPlaintextClientWithoutPin)
 {
+    client->stop();
+    server->stop();
+    server.reset();
+    nexilis::server::ClientStorage::clear();
+    settings.setTls(false);
+    server = std::make_shared<nexilis::server::nxboost::TCPServer>(
+            protocol_manager.createProtocol<nexilis::server::nxboost::TCPServer>(settings));
+    server->start();
+
     nexilis::client::ClientConfig config;
     config.setMode(nexilis::server::AuthenticationMode::password_protected);
     config.setPassword("salasana");
+    config.setAccountCredentials("test-player", "test-credential");
     config.setBoostTCPAddress("127.0.0.1");
     config.setTls(false);
-    nexilis::client::ClientAPI plaintextApi(config);
-    EXPECT_THROW(nexilis::client::nxboost::TCPClient plaintextClient(plaintextApi),
-                 std::runtime_error);
+    api = std::make_unique<nexilis::client::ClientAPI>(config);
+    client = std::make_shared<nexilis::client::nxboost::TCPClient>(
+            protocol_manager.createProtocol<nexilis::client::nxboost::TCPClient>(*api));
+    client->start();
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!client->isConnected() && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    EXPECT_TRUE(client->isConnected());
 }
 
 TEST_F(BoostTCPTest, LaterTlsSettingCannotDowngradePasswordConnection)

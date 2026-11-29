@@ -137,8 +137,8 @@ UDPServer& UDPServer::operator=(UDPServer&& other)
 
 void UDPServer::start()
 {
-    // Password-protected sessions are established over pinned TLS Boost TCP;
-    // gameplay UDP is authenticated with the per-session token MAC.
+    // Gameplay UDP follows an established TCP session and is authenticated
+    // with the per-session token MAC.
     if (!m_stopped || m_stopped->load() || m_receiveThread.joinable())
         return;
 
@@ -225,8 +225,8 @@ void UDPServer::receiveFromClients()
             }
             if (udp_auth::hasPrefix(received_message, udp_auth::authentication))
             {
-                // UDP cannot deliver a bearer token securely. New users must
-                // obtain it through a TLS TCP session.
+                // UDP does not admit new users. They obtain the token through
+                // an established TCP session.
                 continue;
             }
             else if (udp_auth::hasPrefix(received_message, udp_auth::session))

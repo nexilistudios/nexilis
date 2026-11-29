@@ -744,7 +744,7 @@ public:
 
     /// Toggle TLS transport encryption on/off.
     /// \note Boost TCP captures this setting when the client protocol is
-    ///       constructed. Password-protected mode requires TLS.
+    ///       constructed. TLS authentication mode requires TLS.
     void setTls(bool enabled)
     {
         m_serverData.setTls(enabled);

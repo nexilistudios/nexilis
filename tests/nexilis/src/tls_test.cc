@@ -117,6 +117,26 @@ TEST(TLS, BoostTcpClientRequiresServerPinByDefault)
     EXPECT_THROW(client::nxboost::TCPClient tcpClient(api), std::runtime_error);
 }
 
+TEST(TLS, PasswordProtectedBoostTcpCanUsePlaintextWithoutPin)
+{
+    client::ClientConfig config;
+    config.setMode(server::AuthenticationMode::password_protected);
+    config.setPassword("secret");
+    config.setAccountCredentials("player", "secret");
+    config.setTls(false);
+    client::ClientAPI api(config);
+    EXPECT_NO_THROW(client::nxboost::TCPClient tcpClient(api));
+}
+
+TEST(TLS, TlsModeStillRequiresTls)
+{
+    client::ClientConfig config;
+    config.setMode(server::AuthenticationMode::tls);
+    config.setTls(false);
+    client::ClientAPI api(config);
+    EXPECT_THROW(client::nxboost::TCPClient tcpClient(api), std::runtime_error);
+}
+
 // Use an ephemeral loopback port and no running shared io_context: the Socket
 // must drive its own deadline and cancellation handlers to completion.
 class FramedSocketTest : public ::testing::Test

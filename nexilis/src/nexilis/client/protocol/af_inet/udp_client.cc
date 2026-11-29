@@ -123,7 +123,7 @@ void UDPClient::start()
 {
     if (getClientAPI()->getMode() == server::AuthenticationMode::password_protected ||
         getClientAPI()->getMode() == server::AuthenticationMode::tls)
-        throw std::runtime_error("This authentication mode requires TLS Boost TCP");
+        throw std::runtime_error("This authentication mode requires Boost TCP");
     if (m_stopped->load())
     {
         Log::debug("UDPClient already stopped, cannot start");
