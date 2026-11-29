@@ -74,8 +74,8 @@ namespace Nexilis.Util
         /// <summary>Expected SHA-256 of the intended server's public key (64 hex digits).</summary>
         public string ServerPublicKeySha256 { get; set; } = "";
 
-        /// <summary>Authentication mode (0 = empty, 1 = skip, 2 = password_protected).</summary>
-        public int AuthenticationMode { get; set; } = 2;
+        /// <summary>Authentication mode (0 = empty, 1 = default, 2 = tls, 3 = password_protected).</summary>
+        public int AuthenticationMode { get; set; } = 3;
 
         /// <summary>
         /// When set, <see cref="ConnectAsync"/> joins this room instead of

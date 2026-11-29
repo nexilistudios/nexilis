@@ -33,7 +33,7 @@ int main()
 
     // Server.
     nexilis::server::ServerConfig settings;
-    settings.setMode(nexilis::server::AuthenticationMode::skip);
+    settings.setMode(nexilis::server::AuthenticationMode::default_mode);
     settings.setPassphrase("salasana");
     settings.setRootPassword("root");
 

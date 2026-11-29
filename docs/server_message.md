@@ -14,7 +14,7 @@ Each TCP and Unix stream request is prefixed with a **4-byte big-endian uint32_t
 [remaining: command bytes + parameters]
 ```
 
-The receiver reads exactly 4 bytes for the length, then exactly that many bytes for the payload. The tag authenticates the client ID, message ID, and complete command using the random per-session `udp_token` key delivered in the initial `client_id` response. The key is never included in later requests. Initial TCP password or `skip` authentication has no session key yet and is the only unsigned request. The server rejects unsigned or incorrectly signed commands before dispatch.
+The receiver reads exactly 4 bytes for the length, then exactly that many bytes for the payload. The tag authenticates the client ID, message ID, and complete command using the random per-session `udp_token` key delivered in the initial `client_id` response. The key is never included in later requests. Initial password, `default_mode`, or `tls` authentication has no session key yet and is the only unsigned request. The server rejects unsigned or incorrectly signed commands before dispatch.
 
 Password mode requires a stable account identity. Configure
 `ServerConfig::setAccountAuthenticator` with an application callback that
@@ -38,9 +38,8 @@ banned or revoked credentials in the authenticator. The numeric client ID and
 session tokens remain ephemeral. Clients without both account fields send no
 protected handshake. The extra handshake ID changes the Boost TCP
 authentication frame, so clients and servers must both use versions that
-include it. `skip` mode remains unauthenticated by design. The server
-logs a warning when a skip-mode protocol is created and whenever it registers a
-new skip-mode client; use it only for local testing. A server latches the
+include it. `default_mode` accepts clients without application credentials over plaintext transports. `tls` mode accepts them after pinned TLS. The server
+requires a certificate and private key, and clients must verify its public key pin. A server latches the
 authentication mode when the protocol is created, so later `setMode` calls on
 its live configuration are refused and logged.
 
@@ -56,8 +55,7 @@ only while the handshake is pending, from the handshake's source IP, and
 consumes the credential atomically. It rejects normal commands until this
 proof succeeds. A session token alone cannot claim the switched socket; a
 second socket cannot replace an active session. Later requests on the accepted
-socket must retain the same client ID. In plaintext skip mode, a network
-observer can see the switch credential; TLS protects it in password mode.
+socket must retain the same client ID. TLS protects the switch credential in `tls` and password-protected modes. In plaintext `default_mode`, a network observer can see it.
 The switch proof changes the Boost TCP wire protocol, so the client and server
 must both use versions that implement it.
 
@@ -95,14 +93,13 @@ The Boost UDP and af_inet UDP transports use an authenticated envelope. Direct
 UDP bootstrap (`NXUA`) is rejected in every mode: the server never sends a
 `client_id` or `udp_token` in an unsigned UDP response. Legacy `NXUH` hello
 packets can still receive an `NXUC` cookie challenge, but presenting the cookie
-cannot create a session. An account-authenticated session established over
-pinned TLS Boost TCP can use Boost UDP with its session token. UDP gameplay
+cannot create a session. A session established over Boost TCP can use Boost UDP with its session token. The `default_mode` token is delivered over plaintext TCP. UDP gameplay
 traffic is authenticated but remains plaintext.
 
 Later requests use `NXUS`, the 8-byte client ID, message ID, a 16-byte MAC tag,
 and command bytes. The server checks the MAC and source IP/port before
-dispatching a command. A UDP user must have a validated account identity and
-common access; skip-mode users cannot attach even if they know their token.
+dispatching a command. A UDP user must have common access and a token issued over TCP. Password-protected
+users also require a validated account identity.
 The 1024-byte receive buffer leaves up to 1004 bytes for the normal request
 payload. Legacy UDP datagrams without this envelope are dropped. The Boost UDP
 client requires a protected TCP session before it starts.
@@ -123,7 +120,7 @@ The unique identifier for the message (8 bytes), used for correlating responses.
 Clients issue signed request IDs in increasing order, starting at 1. The server tracks a
 1024-ID window per session across all transports. It accepts a valid signed
 request once, including limited out-of-order delivery, and rejects duplicates
-and IDs outside the window. Skip-mode clients use a random ID for the initial
+and IDs outside the window. TLS-mode clients use a random ID for the initial
 `getting/client_id` handshake, and password-protected clients include a random
 eight-byte ID in the `NXAC` frame. Both handshake IDs share the server's bounded
 per-address replay window; duplicates are rejected before any user is created.
@@ -451,10 +448,11 @@ rotating its public key requires updating clients' trusted pins. The
 `examples/messaging` program generates a temporary identity because its server
 and clients run in one process.
 
-To use plaintext Boost TCP in skip mode, both sides must explicitly opt out:
-
-- `nexilis::server::ServerConfig::setTls(false)` on the server.
-- `nexilis::client::ClientConfig::setTls(false)` (or `nexilis_client_config_set_tls` / the C# `ClientConfig.SetTls` / Lua `tls = false`) on every client.
+`AuthenticationMode::tls` uses this certificate and pin without an application
+password. It requires TLS on both sides; plaintext transports reject the mode.
+`AuthenticationMode::default_mode` accepts clients without credentials over
+plaintext TCP and does not require a certificate. `empty` remains a rejecting
+sentinel for an unset mode.
 
 Configuration details:
 
@@ -522,11 +520,11 @@ limiter, this state is scoped to the server protocol instance and resets when
 that instance is replaced. Distributed guessing and traffic floods still
 require upstream connection controls.
 
-New registrations in both `skip` and `password_protected` modes are limited to
+New registrations in `default_mode`, `tls`, and `password_protected` modes are limited to
 20 successful handshakes per source address per minute. Only published clients
 count toward this limit; rejected admissions do not consume registration table
 entries. The table tracks at most 4096 addresses and evicts its oldest entry
-when full. A new `skip` user must send the canonical 19-byte
+when full. A new passwordless user must send the canonical 19-byte
 `getting/client_id` handshake. Unknown or malformed requests do not allocate a
 user. The shared client registry admits at most `NEXILIS_DEFAULT_MAX_CLIENTS`
 live users (currently 1024) and limits each source address to eight live
@@ -543,7 +541,7 @@ many addresses, configure `ServerConfig::setReservedClientSlots(count)` and
 `ServerConfig::setPriorityAccountPredicate(predicate)` on every server config
 that admits users to the shared registry. The predicate receives an account ID
 only after its private credential has passed the account authenticator. General
-accounts, including skip-mode users, can occupy at most `maxClients - count`
+accounts, including passwordless users, can occupy at most `maxClients - count`
 slots; priority accounts can use the remaining capacity. The reservation is
 zero by default. If no priority predicate is set, no account qualifies for
 the reserved slots. The total and per-account limits still apply, so a
@@ -771,7 +769,7 @@ control bytes. `setReservedUsernames`/`addReservedUsername` define names clients
 may not claim (ASCII case-insensitive), and `setUsernamesUnique(true)` rejects a
 name already used by another live client. `setUsernameValidator` installs an
 additional `(username, accountId)` policy callback; the account ID is empty for
-skip-mode clients. Malformed names return `invalid_input`, while reserved,
+passwordless clients. Malformed names return `invalid_input`, while reserved,
 duplicate, or validator-rejected names return `unauthorized`. Every rejection
 leaves the stored username and outgoing messages unchanged. The room opt-in
 gates remain required for client object/item creation.

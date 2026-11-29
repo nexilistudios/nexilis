@@ -156,9 +156,10 @@ DgramServer& DgramServer::operator=(DgramServer&& other)
 
 void DgramServer::start()
 {
-    if (getSettings().getMode() == AuthenticationMode::password_protected)
+    if (getSettings().getMode() == AuthenticationMode::password_protected ||
+        getSettings().getMode() == AuthenticationMode::tls)
     {
-        Log::critical("Password-protected mode requires an encrypted transport");
+        Log::critical("This authentication mode requires TLS Boost TCP");
         return;
     }
     if (!m_stopped || m_stopped->load() || m_receiveThread.joinable())

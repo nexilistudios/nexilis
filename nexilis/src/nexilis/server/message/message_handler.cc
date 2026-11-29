@@ -135,22 +135,21 @@ std::unique_ptr<BaseMessage> MessageHandler::readMessage(std::string address, co
         clientId = Util::uint64FromFront(payload);
     }
 
-    // Reject a zero client id in every mode except password_protected and skip:
+    // Reject a zero client id in every mode except password_protected, default_mode, and tls:
     // in password_protected the account handshake has no assigned ID yet, and
-    // in skip mode the client has not been assigned an id
+    // in default_mode and tls modes the client has not been assigned an id
     // yet and sends a "getting client_id" handshake to learn it.
-    if (clientId == 0 && authentication->getMode() != AuthenticationMode::password_protected && authentication->getMode() != AuthenticationMode::skip)
+    if (clientId == 0 && authentication->getMode() != AuthenticationMode::password_protected &&
+        authentication->getMode() != AuthenticationMode::default_mode &&
+        authentication->getMode() != AuthenticationMode::tls)
     {
         Log::error(header(), "Client id is zero");
         return std::make_unique<ErrorMessage>(address, ErrorMessage::Type::client_id_failure);
     }
 
-    // Authentication modes that never admit a client must not allocate a User:
-    // reject before creating registry state.
+    // Authentication modes that never admit a client must not allocate a User.
     if (authentication->getMode() == AuthenticationMode::empty)
-    {
         return std::make_unique<ErrorMessage>(address, ErrorMessage::Type::empty_authentication_mode);
-    }
     if (authentication->getMode() == AuthenticationMode::admin_access ||
         authentication->getMode() == AuthenticationMode::root_access)
     {
@@ -218,10 +217,9 @@ std::unique_ptr<BaseMessage> MessageHandler::readMessage(std::string address, co
     switch (authentication->getMode())
     {
         case AuthenticationMode::empty:
-        {
             return std::make_unique<ErrorMessage>(address, ErrorMessage::Type::empty_authentication_mode);
-        }
-        case AuthenticationMode::skip:
+        case AuthenticationMode::default_mode:
+        case AuthenticationMode::tls:
         {
             if (!newUser)
             {
@@ -229,7 +227,7 @@ std::unique_ptr<BaseMessage> MessageHandler::readMessage(std::string address, co
                 return authenticatedMessage();
             }
 
-            // A new skip-mode session is created only for the canonical
+            // A new passwordless session is created only for the canonical
             // getting/client_id handshake, not arbitrary unknown payloads.
             if (clientId != 0 || payload.size() != 19 ||
                 payload[16] != static_cast<uint8_t>(CommandType::getting) ||
@@ -242,16 +240,19 @@ std::unique_ptr<BaseMessage> MessageHandler::readMessage(std::string address, co
             nx_data handshakeIdBytes(payload.begin() + 8, payload.begin() + 16);
             if (!acceptHandshakeMessageId(address, Util::uint64FromFront(handshakeIdBytes)))
             {
-                Log::warning(header(), "Rejected replayed skip-mode handshake from ", address);
+                Log::warning(header(), "Rejected replayed passwordless handshake from ", address);
                 return nullptr;
             }
 
             // Brand new client. Register it so its client id stays stable and
             // hand its id back through the same AuthMessage handshake used by
             // password_protected mode (no credentials are verified here).
-            if (!createUser() || !publishUser(false))
+            if (!createUser())
                 return nullptr;
-            Log::warning(header(), "Accepted unauthenticated skip-mode client from ", address);
+            user->setCommonAccess(true);
+            if (!publishUser(false))
+                return nullptr;
+            Log::info(header(), "Accepted passwordless client from ", address);
 
             // This message is equal to Packet::getId (without client id):
             // a "getting" / "client_id" command that delivers the assigned id.

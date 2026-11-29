@@ -72,7 +72,7 @@ namespace Nexilis.Client
         /// <summary>
         /// Sets the authentication mode for the config.
         /// </summary>
-        /// <param name="mode">The authentication mode (0=empty, 1=skip, 2=password_protected).</param>
+        /// <param name="mode">The authentication mode (0=empty, 1=default, 2=tls, 3=password_protected).</param>
         public void SetMode(int mode)
         {
             ClientConfigNative.nexilis_client_config_set_mode(_configPtr, mode);

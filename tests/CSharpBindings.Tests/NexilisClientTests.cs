@@ -57,7 +57,7 @@ namespace Nexilis.Tests
         {
             Assert.Equal("127.0.0.1", _client.ServerAddress);
             Assert.Equal("password", _client.Password);
-            Assert.Equal(2, _client.AuthenticationMode);
+            Assert.Equal(3, _client.AuthenticationMode);
             Assert.True(_client.AutoJoinOnConnect);
             Assert.Null(_client.PreferredRoomId);
             Assert.Equal(5000, _client.RoomJoinTimeoutMs);

@@ -30,7 +30,7 @@ nexilis::client::ClientConfig getServerData(const std::string& address)
     nexilis::client::ClientConfig serverData;
     serverData.setPassword("salasana");
     serverData.setUnixStreamServerPath(address);
-    serverData.setMode(nexilis::server::AuthenticationMode::skip);
+    serverData.setMode(nexilis::server::AuthenticationMode::default_mode);
     return serverData;
 }
 

@@ -125,4 +125,4 @@ The initial connection handshake handles the server passphrase. The legacy
 access uses `authentication` action `1` only after password authentication on
 certificate-based TLS Boost TCP; failed attempts are limited by source address as described in
 the [security notes](server_message.md#security-notes). Other transports and
-`skip` mode cannot use this command to gain root access.
+`tls` mode cannot use this command to gain root access.

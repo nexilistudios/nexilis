@@ -56,7 +56,7 @@ public:
 private:
     Message handlePayload(const nx_data& payload, std::shared_ptr<User> user, const std::string& address);
 
-    /// Recent handshake IDs per source address for both skip-mode and
+    /// Recent handshake IDs per source address for passwordless and
     /// password-protected handshakes. Independent clients on one address have
     /// unrelated IDs, so these cannot use a sequence window.
     struct HandshakeReplayWindow

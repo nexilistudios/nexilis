@@ -292,8 +292,10 @@ bool TCPClient::connectToSwitchedPort(uint16_t port)
 
 std::shared_ptr<boost::asio::ssl::context> TCPClient::createTlsContext(ClientAPI& api)
 {
-    if (api.getMode() == server::AuthenticationMode::password_protected && !api.isTlsEnabled())
-        throw std::runtime_error("Password-protected Boost TCP requires TLS");
+    if ((api.getMode() == server::AuthenticationMode::password_protected ||
+         api.getMode() == server::AuthenticationMode::tls) &&
+        !api.isTlsEnabled())
+        throw std::runtime_error("This Boost TCP authentication mode requires TLS");
     if (api.isTlsEnabled())
     {
         if (!tls::validPublicKeySha256(api.getServerPublicKeySha256()))
@@ -686,9 +688,10 @@ std::future<void> TCPClient::sendMessageAsync(const nx_data& message)
 
 void TCPClient::start()
 {
-    if (getClientAPI()->getMode() == server::AuthenticationMode::password_protected &&
+    if ((getClientAPI()->getMode() == server::AuthenticationMode::password_protected ||
+         getClientAPI()->getMode() == server::AuthenticationMode::tls) &&
         !m_tlsEnabled)
-        throw std::runtime_error("Password-protected Boost TCP requires TLS");
+        throw std::runtime_error("This Boost TCP authentication mode requires TLS");
     if (connectToServer())
     {
         startAsyncRead();

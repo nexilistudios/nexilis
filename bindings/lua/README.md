@@ -102,8 +102,8 @@ responsibility.
 Boost TCP uses certificate-based TLS by default. Set
 `server_public_key_sha256` to the intended server's public-key pin, obtained
 through a trusted channel, and set `password` to the server's application
-passphrase. Set `tls = false` only in skip mode when connecting to a server
-that explicitly disables TLS. Password-protected mode requires pinned TLS Boost TCP; the
+passphrase when using password-protected mode. `AuthenticationMode::tls` needs
+the pin but no application passphrase. Both modes require pinned TLS Boost TCP; the
 high-level Lua client sends packets selected for UDP over TCP in every mode.
 For protected servers, also pass `account_id` and `account_credential` to
 `nexilis.new`.

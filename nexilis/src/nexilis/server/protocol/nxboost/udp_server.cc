@@ -226,7 +226,7 @@ void UDPServer::receiveFromClients()
             if (udp_auth::hasPrefix(received_message, udp_auth::authentication))
             {
                 // UDP cannot deliver a bearer token securely. New users must
-                // obtain it through an account-authenticated TLS TCP session.
+                // obtain it through a TLS TCP session.
                 continue;
             }
             else if (udp_auth::hasPrefix(received_message, udp_auth::session))
@@ -236,7 +236,8 @@ void UDPServer::receiveFromClients()
                 nx_data idBytes(received_message.begin() + 4, received_message.begin() + 12);
                 auto sessionUser = ClientStorage::getClientById(Util::uint64FromFront(idBytes));
                 if (!sessionUser || !sessionUser->hasCommonAccess() ||
-                    sessionUser->getAccountId().empty())
+                    (getSettings().getMode() == AuthenticationMode::password_protected &&
+                     sessionUser->getAccountId().empty()))
                     continue;
                 if (!udp_auth::readSession(received_message, sessionUser->getUdpToken(), payload))
                     continue;

@@ -22,8 +22,12 @@ namespace nexilis::server
 
 enum class AuthenticationMode
 {
+    // Unset mode; rejects new clients.
     empty,
-    skip,
+    // Passwordless plaintext connection ("default" is a C++ keyword).
+    default_mode,
+    // Passwordless TLS connection with a server certificate.
+    tls,
     password_protected,
     admin_access,
     root_access

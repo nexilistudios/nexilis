@@ -51,7 +51,7 @@ protected:
                 [](const nexilis::server::User&, const nexilis::RoomData&)
                 { return true; });
 
-        settings.setMode(nexilis::server::AuthenticationMode::skip);
+        settings.setMode(nexilis::server::AuthenticationMode::default_mode);
         settings.setPassphrase("salasana");
         settings.setRootPassword("root");
 
@@ -65,7 +65,7 @@ protected:
         server_data.setPassword("salasana");
         server_data.setInetTCP("127.0.0.1");
         server_data.setInetTCPServerPort(port);
-        server_data.setMode(nexilis::server::AuthenticationMode::skip);
+        server_data.setMode(nexilis::server::AuthenticationMode::default_mode);
 
         api = std::make_unique<nexilis::client::ClientAPI>(server_data);
         client = std::make_shared<nexilis::client::af_inet::TCPClient>(

@@ -51,7 +51,7 @@ protected:
 
         std::filesystem::create_directories("/tmp/nexilis");
 
-        settings.setMode(nexilis::server::AuthenticationMode::skip);
+        settings.setMode(nexilis::server::AuthenticationMode::default_mode);
         settings.setPassphrase("salasana");
         settings.setRootPassword("root");
 
@@ -65,7 +65,7 @@ protected:
         nexilis::client::ClientConfig server_data;
         server_data.setPassword("salasana");
         server_data.setUnixDgramServerPath("/tmp/nexilis/dgram");
-        server_data.setMode(nexilis::server::AuthenticationMode::skip);
+        server_data.setMode(nexilis::server::AuthenticationMode::default_mode);
 
         api = std::make_unique<nexilis::client::ClientAPI>(server_data);
         client = std::make_shared<nexilis::client::af_unix::DgramClient>(
@@ -196,7 +196,7 @@ protected:
         const auto* created = mkdtemp(pattern);
         ASSERT_NE(created, nullptr);
         directory = created;
-        settings.setMode(nexilis::server::AuthenticationMode::skip);
+        settings.setMode(nexilis::server::AuthenticationMode::default_mode);
         settings.setPassphrase("secret");
         nexilis::server::ClientStorage::clear();
     }

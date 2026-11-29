@@ -160,8 +160,9 @@ std::future<void> StreamClient::sendMessageAsync(const nx_data& message)
 
 void StreamClient::start()
 {
-    if (getClientAPI()->getMode() == server::AuthenticationMode::password_protected)
-        throw std::runtime_error("Password-protected mode requires an encrypted transport");
+    if (getClientAPI()->getMode() == server::AuthenticationMode::password_protected ||
+        getClientAPI()->getMode() == server::AuthenticationMode::tls)
+        throw std::runtime_error("This authentication mode requires TLS Boost TCP");
     m_running->store(true);
 
     if (m_clientSocket == -1)

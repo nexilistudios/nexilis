@@ -22,6 +22,7 @@
 #include <nexilis/protocol_manager.hh>
 #include <nexilis/server/protocol/nxboost/tcp_server.hh>
 #include <nexilis/server/room_storage.hh>
+#include <nexilis/tls.hh>
 
 #include <chrono>
 #include <cstdlib>
@@ -74,11 +75,13 @@ int main(int argc, char** argv)
 
     nexilis::ProtocolManager protocol_manager;
 
-    // Server. With AuthenticationMode::skip no password is required: any client
-    // may connect and is identified immediately by the server.
+    // TLS mode accepts clients without an application password.
+    const auto identity = nexilis::tls::generateSelfSignedIdentity();
+    if (identity.publicKeySha256.empty())
+        return EXIT_FAILURE;
     nexilis::server::ServerConfig settings;
-    settings.setMode(nexilis::server::AuthenticationMode::skip);
-    settings.setTls(false); // Local passwordless example uses plaintext.
+    settings.setMode(nexilis::server::AuthenticationMode::tls);
+    settings.setTlsIdentity(identity.certificatePem, identity.privateKeyPem);
 
     // Rooms stay private. This demo lets clients create rooms, but the server
     // admits each guest before the client may discover or join the room.
@@ -101,8 +104,8 @@ int main(int argc, char** argv)
     // Alice connects without any credentials and hosts a chat room.
     nexilis::client::ClientConfig alice_data;
     alice_data.setBoostTCPAddress("127.0.0.1");
-    alice_data.setMode(nexilis::server::AuthenticationMode::skip);
-    alice_data.setTls(false);
+    alice_data.setMode(nexilis::server::AuthenticationMode::tls);
+    alice_data.setServerPublicKeySha256(identity.publicKeySha256);
 
     nexilis::client::ClientAPI alice_api(alice_data);
     auto alice = protocol_manager.createProtocol<nexilis::client::nxboost::TCPClient>(alice_api);
@@ -133,8 +136,8 @@ int main(int argc, char** argv)
     // Bob connects anonymously, finds the chat room and joins it.
     nexilis::client::ClientConfig bob_data;
     bob_data.setBoostTCPAddress("127.0.0.1");
-    bob_data.setMode(nexilis::server::AuthenticationMode::skip);
-    bob_data.setTls(false);
+    bob_data.setMode(nexilis::server::AuthenticationMode::tls);
+    bob_data.setServerPublicKeySha256(identity.publicKeySha256);
 
     nexilis::client::ClientAPI bob_api(bob_data);
     auto bob = protocol_manager.createProtocol<nexilis::client::nxboost::TCPClient>(bob_api);
@@ -195,7 +198,7 @@ int main(int argc, char** argv)
             {alice, alice_api, "Hi Bob! Alice here."},
             {bob, bob_api, "Hey Alice! Nice to meet you."},
             {alice, alice_api, "No password, everyone can just connect!"},
-            {bob, bob_api, "AuthenticationMode::skip is so easy to use."},
+            {bob, bob_api, "AuthenticationMode::tls needs no join password."},
             {alice, alice_api, "See you around, Bob!"},
             {bob, bob_api, "See you, Alice! Bye!"}};
 

@@ -207,15 +207,15 @@ TEST(AuthConfig, IsPasswordMatches)
 
 TEST(AuthConfig, LockedModeCannotBeChanged)
 {
-    AuthConfig config(AuthenticationMode::skip, "");
+    AuthConfig config(AuthenticationMode::default_mode, "");
     config.lockMode();
     EXPECT_TRUE(config.isModeLocked());
 
     config.setMode(AuthenticationMode::password_protected);
-    EXPECT_EQ(config.getMode(), AuthenticationMode::skip);
+    EXPECT_EQ(config.getMode(), AuthenticationMode::default_mode);
 }
 
-TEST(ServerAuthMode, SkipModeWarnsAndLiveConfigIsLocked)
+TEST(ServerAuthMode, DefaultModeDoesNotWarnAndLiveConfigIsLocked)
 {
     Log::stopLogging();
     std::vector<std::string> warnings;
@@ -227,13 +227,13 @@ TEST(ServerAuthMode, SkipModeWarnsAndLiveConfigIsLocked)
                     warnings.push_back(message);
             }));
 
-    server::ServerConfig config{AuthenticationMode::skip, ""};
+    server::ServerConfig config{AuthenticationMode::default_mode, ""};
     server::ServerProtocol protocol(config);
     EXPECT_TRUE(protocol.getSettings().isModeLocked());
-    EXPECT_EQ(protocol.getSettings().getMode(), AuthenticationMode::skip);
+    EXPECT_EQ(protocol.getSettings().getMode(), AuthenticationMode::default_mode);
 
     protocol.getSettings().setMode(AuthenticationMode::password_protected);
-    EXPECT_EQ(protocol.getSettings().getMode(), AuthenticationMode::skip);
+    EXPECT_EQ(protocol.getSettings().getMode(), AuthenticationMode::default_mode);
     Log::stopLogging();
 
     const auto hasWarning = [&](const std::string& text)
@@ -242,8 +242,20 @@ TEST(ServerAuthMode, SkipModeWarnsAndLiveConfigIsLocked)
                            [&](const std::string& message)
                            { return message.find(text) != std::string::npos; });
     };
-    EXPECT_TRUE(hasWarning("skip"));
+    EXPECT_FALSE(hasWarning("default_mode"));
     EXPECT_TRUE(hasWarning("locked"));
+}
+
+TEST(ServerAuthMode, EmptyModeRejectsNewClients)
+{
+    server::ServerConfig config;
+    server::MessageHandler handler;
+    nx_data handshake(16, 0);
+    handshake.insert(handshake.end(), {static_cast<uint8_t>(CommandType::getting), 0, 0});
+    const auto result = handler.readMessage("address", handshake, &config);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->getType(), server::BaseMessage::Type::error_message);
+    EXPECT_TRUE(server::ClientStorage::getAllClients().empty());
 }
 
 TEST(ServerConfig, IsPassphraseMatches)
@@ -330,7 +342,7 @@ TEST(MessageAuthentication, RejectsTamperingAndReplaysBeforeDispatch)
     server::ClientStorage::add(std::move(user));
 
     server::ServerConfig config;
-    config.setMode(AuthenticationMode::skip);
+    config.setMode(AuthenticationMode::default_mode);
     server::MessageHandler handler;
     auto request = [](uint64_t id)
     {
@@ -453,9 +465,9 @@ TEST(AuthCommand, RootCommandRequiresAuthenticatedTlsTcpSession)
     EXPECT_EQ(plaintext.read(correct, user, tcp, 3), server::CommandResult::unauthorized);
 
     config.setTls(true);
-    config.setMode(AuthenticationMode::skip);
-    server::Command skip(config);
-    EXPECT_EQ(skip.read(correct, user, tcp, 4), server::CommandResult::unauthorized);
+    config.setMode(AuthenticationMode::default_mode);
+    server::Command open(config);
+    EXPECT_EQ(open.read(correct, user, tcp, 4), server::CommandResult::unauthorized);
     EXPECT_FALSE(user.hasRootAccess());
 }
 
@@ -823,10 +835,10 @@ TEST_F(MessageHandlerPasswordProtectedTest, SuccessfulAuthClearsFailureState)
     EXPECT_EQ(stillAllowed->getType(), server::BaseMessage::Type::auth_message);
 }
 
-class MessageHandlerSkipTest : public ::testing::Test
+class MessageHandlerDefaultTest : public ::testing::Test
 {
 protected:
-    server::ServerConfig config{AuthenticationMode::skip, ""};
+    server::ServerConfig config{AuthenticationMode::default_mode, ""};
     server::MessageHandler handler;
 
     void TearDown() override
@@ -834,7 +846,7 @@ protected:
         server::ClientStorage::clear();
     }
 
-    // Build a framed command payload exactly as the skip-mode client sends it:
+    // Build a framed command payload exactly as the default-mode client sends it:
     // 8 byte client id (0 for a brand new client) + 8 byte message id +
     // the "getting" / "client_id" command bytes.
     std::unique_ptr<server::BaseMessage> sendHandshake(const std::string& address = "test_address")
@@ -852,7 +864,7 @@ protected:
     }
 };
 
-TEST_F(MessageHandlerSkipTest, NewClientReceivesAuthMessageWithId)
+TEST_F(MessageHandlerDefaultTest, NewClientReceivesAuthMessageWithId)
 {
     auto result = sendHandshake();
     ASSERT_NE(result, nullptr);
@@ -864,7 +876,7 @@ TEST_F(MessageHandlerSkipTest, NewClientReceivesAuthMessageWithId)
     EXPECT_NE(stored[0]->getId(), 0);
 }
 
-TEST_F(MessageHandlerSkipTest, RegistrationIsLimitedPerAddress)
+TEST_F(MessageHandlerDefaultTest, RegistrationIsLimitedPerAddress)
 {
     config.setMaxSessionsPerAddress(20);
     for (unsigned attempt = 0; attempt < 20; ++attempt)
@@ -873,7 +885,7 @@ TEST_F(MessageHandlerSkipTest, RegistrationIsLimitedPerAddress)
     EXPECT_EQ(server::ClientStorage::getAllClients().size(), 20);
 }
 
-TEST_F(MessageHandlerSkipTest, RejectsReplayedHandshakeButAcceptsAnotherClientAtSameAddress)
+TEST_F(MessageHandlerDefaultTest, RejectsReplayedHandshakeButAcceptsAnotherClientAtSameAddress)
 {
     auto handshake = [](uint64_t messageId)
     {
@@ -893,7 +905,7 @@ TEST_F(MessageHandlerSkipTest, RejectsReplayedHandshakeButAcceptsAnotherClientAt
     EXPECT_EQ(server::ClientStorage::getClientsByIpAddress("shared-address").size(), 2u);
 }
 
-TEST_F(MessageHandlerSkipTest, LiveSessionsAreLimitedPerAddressAndRecoverAfterRemoval)
+TEST_F(MessageHandlerDefaultTest, LiveSessionsAreLimitedPerAddressAndRecoverAfterRemoval)
 {
     EXPECT_EQ(config.getMaxSessionsPerAddress(), 8u);
     for (unsigned attempt = 0; attempt < 8; ++attempt)
@@ -908,7 +920,7 @@ TEST_F(MessageHandlerSkipTest, LiveSessionsAreLimitedPerAddressAndRecoverAfterRe
     EXPECT_EQ(server::ClientStorage::getAllClients().size(), 8u);
 }
 
-TEST_F(MessageHandlerSkipTest, ConfiguredTotalClientLimitAppliesAcrossAddresses)
+TEST_F(MessageHandlerDefaultTest, ConfiguredTotalClientLimitAppliesAcrossAddresses)
 {
     config.setMaxClients(2);
     config.setMaxSessionsPerAddress(1);
@@ -925,7 +937,7 @@ TEST_F(MessageHandlerSkipTest, ConfiguredTotalClientLimitAppliesAcrossAddresses)
     EXPECT_EQ(server::ClientStorage::getAllClients().size(), 2u);
 }
 
-TEST_F(MessageHandlerSkipTest, ReservedSlotsRejectDistributedSkipClients)
+TEST_F(MessageHandlerDefaultTest, ReservedSlotsRejectDistributedDefaultClients)
 {
     config.setMaxClients(3);
     config.setMaxSessionsPerAddress(1);
@@ -936,7 +948,7 @@ TEST_F(MessageHandlerSkipTest, ReservedSlotsRejectDistributedSkipClients)
     EXPECT_EQ(server::ClientStorage::getAllClients().size(), 2u);
 }
 
-TEST_F(MessageHandlerSkipTest, RejectedAdmissionsDoNotFillRegistrationAddressTable)
+TEST_F(MessageHandlerDefaultTest, RejectedAdmissionsDoNotFillRegistrationAddressTable)
 {
     config.setMaxClients(0);
     for (unsigned index = 0; index < 4096; ++index)
@@ -947,7 +959,7 @@ TEST_F(MessageHandlerSkipTest, RejectedAdmissionsDoNotFillRegistrationAddressTab
     EXPECT_EQ(server::ClientStorage::getAllClients().size(), 1u);
 }
 
-TEST_F(MessageHandlerSkipTest, RegistrationAddressTableEvictsOldestEntry)
+TEST_F(MessageHandlerDefaultTest, RegistrationAddressTableEvictsOldestEntry)
 {
     config.setMaxClients(1);
     for (unsigned index = 0; index < 4096; ++index)
@@ -959,13 +971,13 @@ TEST_F(MessageHandlerSkipTest, RegistrationAddressTableEvictsOldestEntry)
     EXPECT_EQ(server::ClientStorage::getAllClients().size(), 1u);
 }
 
-TEST_F(MessageHandlerSkipTest, InvalidHandshakeDoesNotAllocateUser)
+TEST_F(MessageHandlerDefaultTest, InvalidHandshakeDoesNotAllocateUser)
 {
     EXPECT_EQ(handler.readMessage("test_address", nx_data{1, 2, 3}, &config), nullptr);
     EXPECT_TRUE(server::ClientStorage::getAllClients().empty());
 }
 
-TEST_F(MessageHandlerSkipTest, DropsCommandsOverThePerClientRateLimit)
+TEST_F(MessageHandlerDefaultTest, DropsCommandsOverThePerClientRateLimit)
 {
     auto request = [](uint64_t clientId, const std::string& token, uint64_t messageId)
     {
@@ -1011,7 +1023,7 @@ TEST_F(MessageHandlerSkipTest, DropsCommandsOverThePerClientRateLimit)
               nullptr);
 }
 
-TEST_F(MessageHandlerSkipTest, SecondMessageFromSameClientIsHandledAsCommand)
+TEST_F(MessageHandlerDefaultTest, SecondMessageFromSameClientIsHandledAsCommand)
 {
     auto first = sendHandshake();
     ASSERT_NE(first, nullptr);
@@ -1085,7 +1097,7 @@ TEST_F(ClientStorageSpecTest, SnapshotsAndLookupsOwnUsersAcrossRemoval)
 TEST_F(ClientStorageSpecTest, MessageRetainsUserUntilDispatchEnds)
 {
     server::ServerConfig config;
-    config.setMode(AuthenticationMode::skip);
+    config.setMode(AuthenticationMode::default_mode);
     server::MessageHandler handler;
     nx_data handshake(8, 0);
     const auto messageId = Util::convertToByteVector(static_cast<uint64_t>(100));
@@ -1117,7 +1129,7 @@ TEST_F(ClientStorageSpecTest, EstablishedMessageRetainsUserAcrossClear)
     request.insert(request.end(), messageId.begin(), messageId.end());
     request.insert(request.end(), {static_cast<uint8_t>(CommandType::getting), 0});
     server::ServerConfig config;
-    config.setMode(AuthenticationMode::skip);
+    config.setMode(AuthenticationMode::default_mode);
     server::MessageHandler handler;
     auto message = handler.readMessage("address", message_auth::sign(request, token), &config);
     ASSERT_NE(message, nullptr);

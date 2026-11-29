@@ -50,7 +50,7 @@ protected:
                 [](const nexilis::server::User&, const nexilis::RoomData&)
                 { return true; });
 
-        settings.setMode(nexilis::server::AuthenticationMode::skip);
+        settings.setMode(nexilis::server::AuthenticationMode::default_mode);
         settings.setPassphrase("salasana");
         settings.setRootPassword("root");
 
@@ -69,7 +69,7 @@ protected:
         nexilis::client::ClientConfig server_data;
         server_data.setInetUDP("127.0.0.1");
         server_data.setInetUDPServerPort(port);
-        server_data.setMode(nexilis::server::AuthenticationMode::skip);
+        server_data.setMode(nexilis::server::AuthenticationMode::default_mode);
 
         api = std::make_unique<nexilis::client::ClientAPI>(server_data);
         boost::json::object response{{"command", "getting"}, {"type", "client_id"}, {"client_id", user->getId()}, {"udp_token", user->getUdpToken()}, {"callback", 0}};

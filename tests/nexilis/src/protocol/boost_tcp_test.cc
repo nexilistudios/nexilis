@@ -117,7 +117,7 @@ protected:
         server->stop();
         server.reset();
         nexilis::server::ClientStorage::clear();
-        settings.setMode(nexilis::server::AuthenticationMode::skip);
+        settings.setMode(nexilis::server::AuthenticationMode::default_mode);
         settings.setTls(false);
         settings.setMaxPendingBoostTcpConnections(pending);
         settings.setMaxBoostTcpConnections(total);
@@ -381,7 +381,7 @@ TEST_F(BoostTCPTest, AbandonedHandshakeIsRemovedOnStop)
     nexilis::server::RoomStorage::clear();
 
     settings.setTls(false);
-    settings.setMode(nexilis::server::AuthenticationMode::skip);
+    settings.setMode(nexilis::server::AuthenticationMode::default_mode);
     server = std::make_shared<nexilis::server::nxboost::TCPServer>(
             protocol_manager.createProtocol<nexilis::server::nxboost::TCPServer>(settings));
     server->start();
@@ -441,21 +441,21 @@ TEST_F(BoostTCPTest, AbandonedHandshakeIsRemovedOnStop)
     EXPECT_FALSE(room->contains(userId));
 }
 
-TEST_F(BoostTCPTest, PlaintextSkipModeSwitchesWithOneTimeCredential)
+TEST_F(BoostTCPTest, PlaintextDefaultModeSwitchesWithOneTimeCredential)
 {
     client->stop();
     server->stop();
     server.reset();
     nexilis::server::ClientStorage::clear();
 
-    settings.setMode(nexilis::server::AuthenticationMode::skip);
+    settings.setMode(nexilis::server::AuthenticationMode::default_mode);
     settings.setTls(false);
     server = std::make_shared<nexilis::server::nxboost::TCPServer>(
             protocol_manager.createProtocol<nexilis::server::nxboost::TCPServer>(settings));
     server->start();
 
     nexilis::client::ClientConfig config;
-    config.setMode(nexilis::server::AuthenticationMode::skip);
+    config.setMode(nexilis::server::AuthenticationMode::default_mode);
     config.setBoostTCPAddress("127.0.0.1");
     config.setTls(false);
     api = std::make_unique<nexilis::client::ClientAPI>(config);

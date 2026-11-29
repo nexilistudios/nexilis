@@ -41,7 +41,7 @@ protected:
                 [](const nexilis::server::User&, const nexilis::RoomData&)
                 { return true; });
 
-        settings.setMode(nexilis::server::AuthenticationMode::skip);
+        settings.setMode(nexilis::server::AuthenticationMode::default_mode);
         settings.setPassphrase("salasana");
         settings.setRootPassword("root");
 
@@ -128,10 +128,10 @@ TEST_F(BoostUDPTest, MissingAuthenticationReplyDoesNotBlockForever)
     EXPECT_EQ(withoutTcp.getProtocolStatus(), nexilis::client::ProtocolStatus::error);
 }
 
-TEST_F(BoostUDPTest, SkipBootstrapCannotPublishToken)
+TEST_F(BoostUDPTest, DefaultModeBootstrapCannotPublishToken)
 {
     nexilis::client::ClientConfig skipConfig;
-    skipConfig.setMode(nexilis::server::AuthenticationMode::skip);
+    skipConfig.setMode(nexilis::server::AuthenticationMode::default_mode);
     skipConfig.setBoostUDPAddress("localhost");
     nexilis::client::ClientAPI skipApi(skipConfig);
     nexilis::client::nxboost::UDPClient skipClient(skipApi);

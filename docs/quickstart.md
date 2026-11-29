@@ -32,8 +32,7 @@ cmake --build examples/skip_auth/build
 
 You should see Alice create a chat room, Bob discover and join it, and both
 print every broadcast. The example accepts clients without a password
-(`AuthenticationMode::skip`) and explicitly disables TLS, so use it only
-for local experimentation.
+(`AuthenticationMode::tls`) over pinned TLS.
 
 Other examples in [`examples/`](../examples/):
 
@@ -72,13 +71,15 @@ Every program uses the same four pieces: a `ProtocolManager`, a config, a
 #include <nexilis/protocol_manager.hh>
 #include <nexilis/server/protocol/nxboost/tcp_server.hh>
 #include <nexilis/server/room_storage.hh>
+#include <nexilis/tls.hh>
 
 nexilis::ProtocolManager protocol_manager;
 
-// Server: skip authentication for a local experiment.
+// Server: accept clients without an application password over TLS.
+const auto identity = nexilis::tls::generateSelfSignedIdentity();
 nexilis::server::ServerConfig settings;
-settings.setMode(nexilis::server::AuthenticationMode::skip);
-settings.setTls(false); // This local example has no shared passphrase.
+settings.setMode(nexilis::server::AuthenticationMode::tls);
+settings.setTlsIdentity(identity.certificatePem, identity.privateKeyPem);
 // Client room creation is opt-in and stays server-controlled.
 nexilis::server::RoomStorage::setClientCreationHandler(
         [](const nexilis::server::User&, const nexilis::RoomData&)
@@ -89,8 +90,8 @@ server.start();
 // Client.
 nexilis::client::ClientConfig config;
 config.setBoostTCPAddress("127.0.0.1");
-config.setMode(nexilis::server::AuthenticationMode::skip);
-config.setTls(false);
+config.setMode(nexilis::server::AuthenticationMode::tls);
+config.setServerPublicKeySha256(identity.publicKeySha256);
 
 nexilis::client::ClientAPI api(config);
 auto client = protocol_manager.createProtocol<nexilis::client::nxboost::TCPClient>(api);
@@ -133,8 +134,8 @@ Things worth knowing before you go further:
   password-derived key is server-readable. Read the
   [security notes](server_message.md#security-notes) before deploying outside a
   trusted environment.
-- **Authentication modes.** `AuthenticationMode::skip` accepts anyone and logs
-  testing-only warnings; it must not be used for real deployments. Its mode is
+- **Authentication modes.** `AuthenticationMode::default_mode` accepts clients over plaintext TCP without credentials.
+  `AuthenticationMode::tls` accepts them over pinned TLS without a password. The mode is
   latched when the server starts and cannot change while it runs.
   `password_protected` requires `setPassphrase` and a
   `setAccountAuthenticator` callback on the server, plus `setPassword` and
@@ -142,7 +143,7 @@ Things worth knowing before you go further:
 
 ## 5. Other transports
 
-After establishing an account-authenticated session over pinned TLS Boost TCP,
+After establishing a TCP session in `default_mode`, `tls`, or password-protected mode,
 create UDP protocols with that server config and client API:
 
 ```cpp

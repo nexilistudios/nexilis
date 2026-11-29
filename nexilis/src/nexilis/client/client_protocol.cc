@@ -167,7 +167,7 @@ void ClientProtocol::start(NXProtocol::Type type)
 
     if (m_api->isInitialized())
     {
-        Log::debug(header(), "Password already sent using another protocol, waiting for ready");
+        Log::debug(header(), "Session initialized using another protocol, waiting for ready");
         switch (type)
         {
             case NXProtocol::Type::BOOST_TCP_CLIENT:
@@ -227,12 +227,13 @@ void ClientProtocol::start(NXProtocol::Type type)
             sendMessage(message);
             break;
         }
-        case server::AuthenticationMode::skip:
+        case server::AuthenticationMode::default_mode:
+        case server::AuthenticationMode::tls:
         {
             // The client does not know its id yet, so perform a "getting
             // client_id" handshake with a zero client id prefix. The server
             // replies with the assigned client id which initializes the client.
-            Log::debug(header(), "Authenticating by skipping authentication");
+            Log::debug(header(), "Starting passwordless session");
             nx_data message;
             _Packet::emplaceAll(message, static_cast<uint64_t>(0)); // client id
             // A new client on the same source address must have a distinct

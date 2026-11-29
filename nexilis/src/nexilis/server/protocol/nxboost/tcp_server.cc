@@ -133,10 +133,11 @@ void TCPServer::start()
         Log::critical(header(), "Password-protected Boost TCP requires an account authenticator");
         return;
     }
-    if (getSettings().getMode() == AuthenticationMode::password_protected &&
+    if ((getSettings().getMode() == AuthenticationMode::password_protected ||
+         getSettings().getMode() == AuthenticationMode::tls) &&
         !getSettings().isTlsEnabled())
     {
-        Log::critical(header(), "Password-protected Boost TCP requires TLS");
+        Log::critical(header(), "This Boost TCP authentication mode requires TLS");
         return;
     }
     if (!m_stopped || m_stopped->load() || m_listenThread.joinable() ||
@@ -152,6 +153,7 @@ void TCPServer::start()
         {
             Log::critical(header(), "TLS server certificate or private key is missing or invalid; "
                                     "TLS connections will be refused");
+            return;
         }
     }
 
@@ -420,7 +422,8 @@ std::string TCPServer::getClientAddress(boost::asio::ip::tcp::socket& socket)
 
 void TCPServer::handleHandshake(boost::asio::ip::tcp::socket socket, std::function<void()> onCompleted)
 {
-    if (getSettings().getMode() == AuthenticationMode::password_protected &&
+    if ((getSettings().getMode() == AuthenticationMode::password_protected ||
+         getSettings().getMode() == AuthenticationMode::tls) &&
         !getSettings().isTlsEnabled())
         return;
     try
@@ -478,7 +481,7 @@ void TCPServer::handleHandshake(boost::asio::ip::tcp::socket socket, std::functi
                         break;
 
                     // The first message from an unidentified client is the
-                    // password (or a client_id handshake in skip mode). The
+                    // password (or a client_id handshake in passwordless modes). The
                     // MessageHandler parses it and returns an AuthMessage
                     // whose payload carries the first command byte.
                     auto handled_message = getMessageHandler().readMessage(clientAddress, data, &getSettings());
@@ -599,7 +602,8 @@ void TCPServer::handleHandshake(boost::asio::ip::tcp::socket socket, std::functi
 
 void TCPServer::handleClient(boost::asio::ip::tcp::socket socket)
 {
-    if (getSettings().getMode() == AuthenticationMode::password_protected &&
+    if ((getSettings().getMode() == AuthenticationMode::password_protected ||
+         getSettings().getMode() == AuthenticationMode::tls) &&
         !getSettings().isTlsEnabled())
         return;
     auto client_address = getClientAddress(socket);

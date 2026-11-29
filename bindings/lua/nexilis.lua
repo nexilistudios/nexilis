@@ -213,7 +213,7 @@ function Client.new(options)
             native.nexilis_client_config_set_account_credentials(state.config,
                 options.account_id or "", options.account_credential or "")
         end
-        native.nexilis_client_config_set_mode(state.config, options.authentication_mode or 2)
+        native.nexilis_client_config_set_mode(state.config, options.authentication_mode or 3)
         if options.tls ~= nil then
             native.nexilis_client_config_set_tls(state.config, options.tls and 1 or 0)
         end
@@ -534,5 +534,5 @@ return {
     id = id,
     id_string = decimal,
     RoomContext = { TWO_D = 0, THREE_D = 1, UNDEFINED = 2 },
-    AuthenticationMode = { EMPTY = 0, SKIP = 1, PASSWORD_PROTECTED = 2, ADMIN_ACCESS = 3, ROOT_ACCESS = 4 },
+    AuthenticationMode = { EMPTY = 0, DEFAULT = 1, TLS = 2, PASSWORD_PROTECTED = 3, ADMIN_ACCESS = 4, ROOT_ACCESS = 5 },
 }
