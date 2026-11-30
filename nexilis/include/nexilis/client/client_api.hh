@@ -976,6 +976,19 @@ public:
         return m_serverData.getBoostTCPServerAddress();
     }
 
+    /// IPv4 address reached by the initial Boost TCP connection. Empty until connected.
+    std::string getConnectedBoostTCPAddress() const
+    {
+        std::lock_guard<std::mutex> lock(m_connectedBoostTCPAddressMutex);
+        return m_connectedBoostTCPAddress;
+    }
+
+    void setConnectedBoostTCPAddress(std::string address)
+    {
+        std::lock_guard<std::mutex> lock(m_connectedBoostTCPAddressMutex);
+        m_connectedBoostTCPAddress = std::move(address);
+    }
+
     uint16_t getBoostTCPServerPortNumber() const
     {
         return m_serverData.getBoostTCPServerPortNumber();
@@ -994,6 +1007,12 @@ public:
     /// boost UDP
     std::string getBoostUDPServerAddress() const
     {
+        if (m_serverData.getBoostUDPServerAddress() == m_serverData.getBoostTCPServerAddress())
+        {
+            const auto connectedAddress = getConnectedBoostTCPAddress();
+            if (!connectedAddress.empty())
+                return connectedAddress;
+        }
         return m_serverData.getBoostUDPServerAddress();
     }
 
@@ -1042,6 +1061,9 @@ private:
     /// The initialization data for the ClientAPI.
     ClientConfig m_serverData;
     ClientData m_clientData;
+
+    mutable std::mutex m_connectedBoostTCPAddressMutex;
+    std::string m_connectedBoostTCPAddress;
 
     // Kinda antipattern but we need to have this.
     std::mutex m_messageIdsMutex;

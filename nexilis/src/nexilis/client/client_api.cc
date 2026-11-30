@@ -39,6 +39,7 @@ ClientAPI::ClientAPI(ClientAPI&& other)
     : NxClass(std::move(other)),
       m_serverData(std::move(other.m_serverData)),
       m_clientData(std::move(other.m_clientData)),
+      m_connectedBoostTCPAddress(other.getConnectedBoostTCPAddress()),
       m_clientAPIData(std::move(other.m_clientAPIData))
 {
 }
@@ -49,6 +50,7 @@ ClientAPI& ClientAPI::operator=(ClientAPI&& other)
     {
         m_serverData = std::move(other.m_serverData);
         m_clientData = std::move(other.m_clientData);
+        setConnectedBoostTCPAddress(other.getConnectedBoostTCPAddress());
         m_clientAPIData = std::move(other.m_clientAPIData);
 
         NxClass::operator=(std::move(other));

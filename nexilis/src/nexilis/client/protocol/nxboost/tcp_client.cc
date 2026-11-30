@@ -24,6 +24,7 @@
 #include <boost/asio/buffers_iterator.hpp>
 #include <boost/asio/connect.hpp>
 #include <boost/asio/dispatch.hpp>
+#include <boost/asio/ip/address_v4.hpp>
 #include <boost/asio/post.hpp>
 #include <boost/asio/read.hpp>
 #include <boost/asio/read_until.hpp>
@@ -158,9 +159,10 @@ bool TCPClient::connectToMainPort()
     try
     {
         Log::debug(header(), "Connect to main port: ", m_mainPort);
+        getClientAPI()->setConnectedBoostTCPAddress({});
 
         auto endpoints = m_resolver.resolve(
-                getClientAPI()->getBoostTCPServerAddress(),
+                boost::asio::ip::tcp::v4(), getClientAPI()->getBoostTCPServerAddress(),
                 std::to_string(m_mainPort));
 
         boost::system::error_code ec;
@@ -198,7 +200,10 @@ bool TCPClient::connectToMainPort()
             }
             Log::info(header(), "Server identity verified on main port: ", m_mainPort);
         }
-        Log::debug(header(), "Successfully connected to main port: ", m_mainPort);
+        getClientAPI()->setConnectedBoostTCPAddress(
+                m_mainSocket->lowest_layer().remote_endpoint().address().to_string());
+        Log::debug(header(), "Successfully connected to main port: ", m_mainPort,
+                   " at ", getClientAPI()->getConnectedBoostTCPAddress());
         return true;
     }
     catch (const std::exception& e)
@@ -214,12 +219,11 @@ bool TCPClient::connectToSwitchedPort(uint16_t port)
     {
         Log::debug(header(), "Connecting to switched port: ", port);
 
-        auto endpoints = m_resolver.resolve(
-                getClientAPI()->getBoostTCPServerAddress(),
-                std::to_string(port));
-
         boost::system::error_code ec;
-        boost::asio::connect(m_switchedSocket->lowest_layer(), endpoints, ec);
+        const auto address = boost::asio::ip::make_address_v4(
+                getClientAPI()->getConnectedBoostTCPAddress());
+        m_switchedSocket->lowest_layer().connect(
+                boost::asio::ip::tcp::endpoint(address, port), ec);
 
         if (ec)
         {

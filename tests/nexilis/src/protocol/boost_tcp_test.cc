@@ -195,6 +195,41 @@ TEST_F(BoostTCPTest, BoostTCPSuccessfulConnection)
     EXPECT_EQ(server->activeConnectionsCount(), 1);
 }
 
+TEST_F(BoostTCPTest, HostnameSessionKeepsInitialIPv4Address)
+{
+    client->stop();
+    const auto pin = api->getServerPublicKeySha256();
+    nexilis::client::ClientConfig config;
+    config.setPassword("salasana");
+    config.setBoostTCPAddress("localhost");
+    config.setBoostUDPAddress("localhost");
+    config.setMode(nexilis::server::AuthenticationMode::password_protected);
+    config.setAccountCredentials("test-player", "test-credential");
+    config.setServerPublicKeySha256(pin);
+    api = std::make_unique<nexilis::client::ClientAPI>(config);
+    client = std::make_shared<nexilis::client::nxboost::TCPClient>(*api);
+
+    EXPECT_TRUE(api->getConnectedBoostTCPAddress().empty());
+    EXPECT_EQ(api->getBoostUDPServerAddress(), "localhost");
+    client->start();
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (api->getConnectedBoostTCPAddress().empty() &&
+           std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+    ASSERT_TRUE(client->isConnected());
+    EXPECT_EQ(api->getConnectedBoostTCPAddress(), "127.0.0.1");
+    EXPECT_EQ(api->getBoostUDPServerAddress(), "127.0.0.1");
+
+    nexilis::client::ClientConfig separateConfig;
+    separateConfig.setBoostTCPAddress("localhost");
+    separateConfig.setBoostUDPAddress("other.example");
+    nexilis::client::ClientAPI separateApi(separateConfig);
+    separateApi.setConnectedBoostTCPAddress("127.0.0.1");
+    EXPECT_EQ(separateApi.getBoostUDPServerAddress(), "other.example");
+}
+
 TEST_F(BoostTCPTest, PendingWorkerLimitRejectsAndReapsIdleHandshakes)
 {
     restartWithWorkerLimits(1, 2);

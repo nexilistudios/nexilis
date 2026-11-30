@@ -38,7 +38,7 @@ Server applications can call `Room::resetPlayerStats()` to clear a room's kill
 and death counts before a new match. Player health and team assignments remain
 available for the application to reset separately.
 
-The Boost TCP client resolves server hostnames for its authentication and session connections. The Boost UDP client also resolves IPv4 hostnames before sending gameplay packets. A failed TCP session-port connection changes the client protocol status to `error` so callers can report the failure.
+The Boost TCP client resolves an IPv4 hostname for its initial connection and reuses the connected IPv4 address for its session connection. When Boost UDP is configured with the same hostname, it also uses that connected address rather than resolving the name again; an explicitly different UDP address is resolved separately. A failed TCP session-port connection changes the client protocol status to `error` so callers can report the failure.
 Both Boost TCP client connections disable Nagle's packet batching so small interactive commands are sent promptly.
 
 Boost TCP and UDP client startup waits at most ten seconds for an authentication
