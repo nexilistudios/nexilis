@@ -230,6 +230,31 @@ TEST_F(BoostTCPTest, HostnameSessionKeepsInitialIPv4Address)
     EXPECT_EQ(separateApi.getBoostUDPServerAddress(), "other.example");
 }
 
+TEST_F(BoostTCPTest, LocalPlaintextPasswordSessionConnects)
+{
+    client->stop();
+    server->stop();
+    nexilis::server::ClientStorage::clear();
+    settings.setTls(false);
+    server = std::make_shared<nexilis::server::nxboost::TCPServer>(settings);
+    server->start();
+
+    nexilis::client::ClientConfig config;
+    config.setBoostTCPAddress("localhost");
+    config.setBoostUDPAddress("localhost");
+    config.setMode(nexilis::server::AuthenticationMode::password_protected);
+    config.setTls(false);
+    config.setPassword("salasana");
+    config.setAccountCredentials("test-player", "test-credential");
+    api = std::make_unique<nexilis::client::ClientAPI>(config);
+    client = std::make_shared<nexilis::client::nxboost::TCPClient>(*api);
+
+    client->start();
+    EXPECT_TRUE(client->isConnected());
+    EXPECT_EQ(api->getConnectedBoostTCPAddress(), "127.0.0.1");
+    EXPECT_EQ(api->getBoostUDPServerAddress(), "127.0.0.1");
+}
+
 TEST_F(BoostTCPTest, PendingWorkerLimitRejectsAndReapsIdleHandshakes)
 {
     restartWithWorkerLimits(1, 2);

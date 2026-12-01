@@ -227,8 +227,18 @@ bool TCPClient::connectToSwitchedPort(uint16_t port)
 
         if (ec)
         {
-            Log::error(header(), "Cannot connect to switched port: ", port, " - ", ec.message());
-            return false;
+            Log::warning(header(), "Cannot reach session port at initial address ",
+                         address.to_string(), ": ", ec.message(), "; trying configured host");
+            m_switchedSocket->lowest_layer().close(ec);
+            const auto endpoints = m_resolver.resolve(
+                    boost::asio::ip::tcp::v4(), getClientAPI()->getBoostTCPServerAddress(),
+                    std::to_string(port));
+            boost::asio::connect(m_switchedSocket->lowest_layer(), endpoints, ec);
+            if (ec)
+            {
+                Log::error(header(), "Cannot connect to switched port: ", port, " - ", ec.message());
+                return false;
+            }
         }
         m_switchedSocket->lowest_layer().set_option(boost::asio::ip::tcp::no_delay(true), ec);
         if (ec)
@@ -284,6 +294,8 @@ bool TCPClient::connectToSwitchedPort(uint16_t port)
         }
 
         m_switchedPort = port;
+        getClientAPI()->setConnectedBoostTCPAddress(
+                m_switchedSocket->lowest_layer().remote_endpoint().address().to_string());
         Log::debug(header(), "Successfully connected to switched port: ", port);
         return true;
     }
