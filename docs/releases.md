@@ -2,24 +2,29 @@
 
 The [Weekly release workflow](../.github/workflows/release.yml) runs every Monday
 at 06:17 UTC on `main`. It also supports **Actions → Weekly release → Run workflow**
-with `main` selected. GitHub may delay scheduled runs.
+with `main` selected. GitHub may delay scheduled runs. Scheduled and manual runs
+both stop before versioning when `main` has no commits after the most recent
+release tag.
 
 Each run:
 
-1. Runs the existing CI workflow against the source commit.
-2. Runs `python scripts/update_version.py --bump-patch`. For example,
+1. Checks whether `main` has commits after the latest `vX.Y.Z-status` tag. If not,
+   the run stops without changing the version, pushing a tag, or creating a release.
+2. Runs the existing CI workflow against the source commit.
+3. Runs `python scripts/update_version.py --bump-patch`. For example,
    `0.0.4-unstable` becomes `0.0.5-unstable`; major, minor, and release status stay
    unchanged. Both `VERSION.txt` and Doxygen's `PROJECT_NUMBER` are updated.
-3. Builds Doxygen HTML with Graphviz from the versioned release source.
-4. Syncs the generated HTML into `docs/` in the `nexilistudios.github.io`
+4. Builds Doxygen HTML with Graphviz from the versioned release source.
+5. Syncs the generated HTML into `docs/` in the `nexilistudios.github.io`
    repository while preserving its existing CSS files. The website build copies
    that directory to `dist/docs/` without changing the CSS.
-5. Pushes the version commit to `main` and its `vX.Y.Z-status` tag atomically.
-6. Creates a GitHub release with generated release notes. Versions ending in
+6. Pushes the version commit to `main` and its `vX.Y.Z-status` tag atomically.
+7. Creates a GitHub release with generated release notes. Versions ending in
    `-unstable` are marked as prereleases. GitHub provides source archives;
    this workflow does not build binary packages.
 
-A patch release is created each week even when there are no other source changes.
+A patch release is created only for weeks with commits after the last release
+tag; a run with no new commits does not bump the version or publish anything.
 The website repository builds and deploys its Pages site on pushes to `main`.
 
 ## Repository setup
@@ -53,7 +58,9 @@ start a new manual run against the updated `main`.
 
 If a run fails after the push, rerun its failed jobs to finish the same release.
 The workflow recognizes its existing tag and does not increment the version again.
-Starting a new manual run creates a new patch release.
+The change check also recognizes that tag, so it does not suppress the retry.
+Starting a new manual run creates a new patch release only when `main` has new
+commits; otherwise it stops like a scheduled run.
 
 For local version changes, install the script dependencies with
 `python -m pip install ./scripts`, then run either:

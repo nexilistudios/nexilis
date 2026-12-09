@@ -122,9 +122,10 @@ Do not bump versions as part of ordinary fixes unless requested. Preserve the
 `stable`/`unstable` suffix unless the requested change explicitly changes status.
 Avoid hardcoding the current version in prose; link to `VERSION.txt` instead.
 
-`.github/workflows/release.yml` runs weekly CI, increments the patch version,
-creates a version commit/tag and GitHub release, and deploys matching Doxygen HTML
-to GitHub Pages. Read `docs/releases.md` before modifying release automation.
+`.github/workflows/release.yml` runs weekly CI when `main` has commits since the
+last release, increments the patch version, creates a version commit/tag and
+GitHub release, and deploys matching Doxygen HTML to GitHub Pages. Read
+`docs/releases.md` before modifying release automation.
 Doxygen runs from `nexilis/` and produces `nexilis/docs/html/`; the root `docs/`
 directory contains maintained Markdown documentation. Preserve release retry
 handling and the check against publishing superseded documentation.

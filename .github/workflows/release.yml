@@ -13,12 +13,59 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  checks:
+  changes:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for changes since the last release
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          current="$(cat VERSION.txt)"
+          if [[ ! "$current" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)-(stable|unstable)$ ]]; then
+            echo "Invalid VERSION.txt: '$current'" >&2
+            exit 1
+          fi
+
+          next_version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))-${BASH_REMATCH[4]}"
+          next_tag="v${next_version}"
+
+          # A tag for the next version means an earlier run already pushed the
+          # release commit and tag but failed before finishing the later steps.
+          if git show-ref --verify --quiet "refs/tags/$next_tag"; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "$next_tag already exists; finishing the existing release."
+            exit 0
+          fi
+
+          last_tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || true)"
+          if [[ -z "$last_tag" ]]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "No previous release tag found; releasing."
+          elif [[ "$(git rev-list --count "${last_tag}..HEAD")" -gt 0 ]]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "Found commits after $last_tag; releasing."
+          else
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "No commits after $last_tag; skipping release."
+          fi
+
+  checks:
+    needs: changes
+    if: needs.changes.outputs.should_release == 'true'
     uses: ./.github/workflows/ci.yml
 
   release:
-    needs: checks
+    needs: [changes, checks]
+    if: needs.changes.outputs.should_release == 'true'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
