@@ -57,6 +57,10 @@ CommandResult ServerImpl::room_player3d_shoot(const DefaultArgs& args)
         !std::isfinite(direction.z))
         return CommandResult::invalid_input;
 
+    // The origin is server-owned state. A client-supplied origin would let a
+    // player start its ray on the far side of cover.
+    const Vector3f origin = user.getObject3D().getPosition();
+
     const auto& limits = GameplayLimits::get();
     // Reserve the cooldown before invoking the application callback. A miss
     // still consumes a shot; reload requests do not.
@@ -69,7 +73,8 @@ CommandResult ServerImpl::room_player3d_shoot(const DefaultArgs& args)
                      limits.getMaxShootingRate(), " shots per second");
         return CommandResult::invalid_input;
     }
-    const auto hit = room->resolveShot(user.getId(), direction, payload[12], payload[13]);
+    const auto hit = room->resolveShot(user.getId(), origin, direction,
+                                       payload[12], payload[13]);
     if (!hit)
         return CommandResult::success;
     targetId = hit->targetId;
@@ -98,6 +103,14 @@ CommandResult ServerImpl::room_player3d_shoot(const DefaultArgs& args)
         return CommandResult::invalid_input;
     if (room->getPlayerHealth(user.getId()) <= 0.0f)
         return CommandResult::invalid_input;
+    // The application owns map geometry. Let it veto hits whose path is blocked
+    // before any health or kill state changes.
+    if (!room->canHitTarget(user.getId(), origin, direction, targetId))
+    {
+        Log::warning("Shoot: shot from ", user.getId(), " to ", targetId,
+                     " is blocked by room geometry");
+        return CommandResult::invalid_input;
+    }
 
     // Only triggers a death when this hit actually brought the target from
     // alive to dead. Shots that land on an already-dead (not yet respawned)

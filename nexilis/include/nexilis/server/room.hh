@@ -29,8 +29,10 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace nexilis::server
@@ -108,9 +110,90 @@ public:
         uint64_t targetId;
         float damage;
     };
-    using ShotHandler = std::function<std::optional<ShotHit>(uint64_t shooterId,
-                                                             const Vector3f& direction,
-                                                             uint8_t slot, uint8_t action)>;
+    /// Resolve an aim request using the shooter's server-owned position. The
+    /// origin is never taken from the client, so the handler can raycast
+    /// against server-owned geometry before returning a hit.
+    using ShotHandlerWithOrigin = std::function<std::optional<ShotHit>(
+            Room& room, uint64_t shooterId, const Vector3f& origin,
+            const Vector3f& direction, uint8_t slot, uint8_t action)>;
+    /// Legacy resolver without a shot origin. Kept for source compatibility;
+    /// it cannot check line of sight without looking up the shooter itself.
+    using LegacyShotHandler = std::function<std::optional<ShotHit>(
+            uint64_t shooterId, const Vector3f& direction,
+            uint8_t slot, uint8_t action)>;
+    /// A shot handler that accepts the preferred origin-aware signature as
+    /// well as the legacy signature. Prefer the origin-aware form: it makes
+    /// server-authoritative aiming and occlusion checks the default path.
+    class ShotHandler
+    {
+    public:
+        ShotHandler() = default;
+        explicit ShotHandler(std::nullptr_t) noexcept
+        {
+        }
+        explicit ShotHandler(ShotHandlerWithOrigin handler)
+            : m_withOrigin(std::move(handler))
+        {
+        }
+        explicit ShotHandler(LegacyShotHandler handler)
+            : m_legacy(std::move(handler))
+        {
+        }
+
+        template <typename Handler,
+                  std::enable_if_t<!std::is_same_v<std::decay_t<Handler>, ShotHandler>, int> = 0>
+        explicit ShotHandler(Handler&& handler)
+        {
+            if constexpr (std::is_invocable_r_v<std::optional<ShotHit>, Handler&, Room&,
+                                                uint64_t, const Vector3f&, const Vector3f&,
+                                                uint8_t, uint8_t>)
+            {
+                m_withOrigin = std::forward<Handler>(handler);
+            }
+            else
+            {
+                m_legacy = std::forward<Handler>(handler);
+            }
+        }
+
+        explicit operator bool() const noexcept
+        {
+            return static_cast<bool>(m_withOrigin) || static_cast<bool>(m_legacy);
+        }
+
+        bool hasOrigin() const noexcept
+        {
+            return static_cast<bool>(m_withOrigin);
+        }
+
+        std::optional<ShotHit> operator()(uint64_t shooterId, const Vector3f& direction,
+                                          uint8_t slot, uint8_t action) const
+        {
+            return m_legacy ? m_legacy(shooterId, direction, slot, action) : std::nullopt;
+        }
+
+        std::optional<ShotHit> operator()(Room& room, uint64_t shooterId,
+                                          const Vector3f& origin,
+                                          const Vector3f& direction,
+                                          uint8_t slot, uint8_t action) const
+        {
+            if (m_withOrigin)
+                return m_withOrigin(room, shooterId, origin, direction, slot, action);
+            if (m_legacy)
+                return m_legacy(shooterId, direction, slot, action);
+            return std::nullopt;
+        }
+
+    private:
+        ShotHandlerWithOrigin m_withOrigin;
+        LegacyShotHandler m_legacy;
+    };
+    /// Optional line-of-sight gate for a resolved hit. Return false to reject
+    /// a shot whose path is blocked by server-owned geometry.
+    using ShotOcclusionHandler = std::function<bool(Room& room, uint64_t shooterId,
+                                                    const Vector3f& origin,
+                                                    const Vector3f& direction,
+                                                    uint64_t targetId)>;
     using SpawnHandler = std::function<void(Room& room, uint64_t playerId)>;
     using GameItemPickupHandler = std::function<bool(Room& room, uint64_t playerId, uint64_t itemId)>;
 
@@ -311,10 +394,42 @@ public:
     void setLegacyClientMovementAllowed(bool allowed);
     bool isLegacyClientMovementAllowed() const;
     /// Required to accept 3D shots; resolves aim requests from server state.
+    /// The preferred handler receives the room and the shooter's server-owned
+    /// origin so it can raycast against game geometry. The legacy four-argument
+    /// handler remains supported for source compatibility.
     void setShotHandler(ShotHandler handler);
+    /// Accept either shot handler signature directly.
+    template <typename Handler,
+              std::enable_if_t<!std::is_same_v<std::decay_t<Handler>, ShotHandler>, int> = 0>
+    void setShotHandler(Handler&& handler)
+    {
+        setShotHandler(ShotHandler(std::forward<Handler>(handler)));
+    }
+    void setShotHandler(std::nullptr_t);
     bool hasShotHandler() const;
+    /// Resolve using the shooter's server-owned position as the origin.
     std::optional<ShotHit> resolveShot(uint64_t shooterId, const Vector3f& direction,
                                        uint8_t slot, uint8_t action);
+    /// Resolve using an explicit server-owned origin.
+    std::optional<ShotHit> resolveShot(uint64_t shooterId, const Vector3f& origin,
+                                       const Vector3f& direction,
+                                       uint8_t slot, uint8_t action);
+    /// Optional line-of-sight gate consulted after the shot handler returns a
+    /// hit and before damage is applied. A missing handler accepts the hit;
+    /// a handler returning false rejects it.
+    void setShotOcclusionHandler(ShotOcclusionHandler handler);
+    /// Alias for setShotOcclusionHandler for applications that model the gate
+    /// as a raycast against server-owned geometry.
+    void setRaycastHandler(ShotOcclusionHandler handler);
+    bool hasShotOcclusionHandler() const;
+    bool hasRaycastHandler() const;
+    /// Check a resolved hit against the occlusion gate using an explicit
+    /// server-owned origin. True when the shot may proceed.
+    bool canHitTarget(uint64_t shooterId, const Vector3f& origin,
+                      const Vector3f& direction, uint64_t targetId);
+    /// Check a resolved hit using the shooter's server-owned position.
+    bool canHitTarget(uint64_t shooterId, const Vector3f& direction,
+                      uint64_t targetId);
     /// Approve a 2D visual shot using server-owned weapon, ammo, and match state.
     /// The direction is normalized; a missing handler rejects the request.
     void setShot2DHandler(Shot2DHandler handler);
@@ -432,6 +547,7 @@ private:
     Dimension3DHandler m_dimension3DHandler;
     Dimension2DHandler m_dimension2DHandler;
     ShotHandler m_shotHandler;
+    ShotOcclusionHandler m_shotOcclusionHandler;
     Shot2DHandler m_shot2DHandler;
     AudioEventHandler m_audioEventHandler;
     SpawnHandler m_spawnHandler;

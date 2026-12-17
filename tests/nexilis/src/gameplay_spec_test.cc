@@ -409,8 +409,11 @@ protected:
         server::ClientStorage::clear();
 
         // Legacy tests fire shots back-to-back; disable the default
-        // shooting rate limit so it does not interfere.
+        // shooting rate limit so it does not interfere. Bind the live config
+        // now: GameplayLimits::get() otherwise keeps pointing at the previous
+        // fixture's destroyed settings until the next command dispatch.
         command.getServerConfig().getGameplayLimits().setMaxShootingRate(0.0f);
+        server::GameplayLimits::_initialize(command.getServerConfig().getGameplayLimits());
 
         auto sender = std::make_unique<server::User>(SENDER_ID, "127.0.0.1");
         auto target = std::make_unique<server::User>(TARGET_ID, "127.0.0.2");
@@ -828,6 +831,73 @@ TEST_F(GameplaySpecTest, ShootRejectsSelfTargetingAndNonPositiveDamage)
 
     auto room = server::RoomStorage::getRoomById(ROOM_ID);
     EXPECT_FLOAT_EQ(room->getPlayerHealth(TARGET_ID), DEFAULT_HEALTH);
+}
+
+TEST_F(GameplaySpecTest, ShootHandlerReceivesServerOwnedOrigin)
+{
+    setUpRoom();
+    setUpOpposingTeams();
+    m_sender->getObject3D().setPosition({1.0f, 2.0f, 3.0f});
+
+    Vector3f observedOrigin;
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    room->setShotHandler(
+            [this, &observedOrigin](server::Room&, uint64_t shooterId,
+                                    const Vector3f& origin, const Vector3f&,
+                                    uint8_t, uint8_t)
+            {
+                EXPECT_EQ(shooterId, SENDER_ID);
+                observedOrigin = origin;
+                return m_nextHit;
+            });
+
+    ASSERT_EQ(read(shootBytes(TARGET_ID, 25.0f), *m_sender),
+              server::CommandResult::success);
+    EXPECT_FLOAT_EQ(observedOrigin.x, 1.0f);
+    EXPECT_FLOAT_EQ(observedOrigin.y, 2.0f);
+    EXPECT_FLOAT_EQ(observedOrigin.z, 3.0f);
+
+    // The ID-only resolver also uses the shooter's server-owned position.
+    const Vector3f direction{0.0f, 0.0f, -1.0f};
+    EXPECT_TRUE(room->resolveShot(SENDER_ID, direction, 1, 0).has_value());
+    EXPECT_FLOAT_EQ(observedOrigin.x, 1.0f);
+    EXPECT_FLOAT_EQ(observedOrigin.y, 2.0f);
+    EXPECT_FLOAT_EQ(observedOrigin.z, 3.0f);
+}
+
+TEST_F(GameplaySpecTest, OcclusionHandlerVetoesShotThroughWall)
+{
+    setUpRoom();
+    setUpOpposingTeams();
+    m_sender->getObject3D().setPosition({0.0f, 0.0f, 0.0f});
+    m_target->getObject3D().setPosition({0.0f, 0.0f, -10.0f});
+
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    bool gateCalled = false;
+    // A fake wall at z = -5. The shot handler still returns the target, but
+    // the optional occlusion gate rejects the blocked path.
+    room->setShotOcclusionHandler(
+            [this, &gateCalled](server::Room&, uint64_t shooterId,
+                                const Vector3f& origin, const Vector3f&,
+                                uint64_t targetId)
+            {
+                gateCalled = true;
+                EXPECT_EQ(shooterId, SENDER_ID);
+                EXPECT_EQ(targetId, TARGET_ID);
+                return !(origin.z > -5.0f &&
+                         m_target->getObject3D().getPosition().z < -5.0f);
+            });
+
+    EXPECT_EQ(read(shootBytes(TARGET_ID, 25.0f), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_TRUE(gateCalled);
+    EXPECT_FLOAT_EQ(room->getPlayerHealth(TARGET_ID), DEFAULT_HEALTH);
+
+    // Moving the target in front of the wall makes the same aim legal.
+    m_target->getObject3D().setPosition({0.0f, 0.0f, 0.0f});
+    ASSERT_EQ(read(shootBytes(TARGET_ID, 25.0f), *m_sender),
+              server::CommandResult::success);
+    EXPECT_FLOAT_EQ(room->getPlayerHealth(TARGET_ID), DEFAULT_HEALTH - 25.0f);
 }
 
 // ---------------------------------------------------------------------------

@@ -56,6 +56,7 @@ Room::Room(Room&& other)
       m_dimension3DHandler(std::move(other.m_dimension3DHandler)),
       m_dimension2DHandler(std::move(other.m_dimension2DHandler)),
       m_shotHandler(std::move(other.m_shotHandler)),
+      m_shotOcclusionHandler(std::move(other.m_shotOcclusionHandler)),
       m_shot2DHandler(std::move(other.m_shot2DHandler)),
       m_audioEventHandler(std::move(other.m_audioEventHandler)),
       m_spawnHandler(std::move(other.m_spawnHandler)),
@@ -106,6 +107,7 @@ Room& Room::operator=(Room&& other)
         m_dimension3DHandler = std::move(other.m_dimension3DHandler);
         m_dimension2DHandler = std::move(other.m_dimension2DHandler);
         m_shotHandler = std::move(other.m_shotHandler);
+        m_shotOcclusionHandler = std::move(other.m_shotOcclusionHandler);
         m_shot2DHandler = std::move(other.m_shot2DHandler);
         m_audioEventHandler = std::move(other.m_audioEventHandler);
         m_spawnHandler = std::move(other.m_spawnHandler);
@@ -512,6 +514,10 @@ void Room::setShotHandler(ShotHandler handler)
 {
     m_shotHandler = std::move(handler);
 }
+void Room::setShotHandler(std::nullptr_t)
+{
+    m_shotHandler = ShotHandler(nullptr);
+}
 bool Room::hasShotHandler() const
 {
     return static_cast<bool>(m_shotHandler);
@@ -520,7 +526,49 @@ std::optional<Room::ShotHit> Room::resolveShot(uint64_t shooterId,
                                                const Vector3f& direction,
                                                uint8_t slot, uint8_t action)
 {
-    return m_shotHandler ? m_shotHandler(shooterId, direction, slot, action) : std::nullopt;
+    auto shooter = ClientStorage::getClientById(shooterId);
+    if (!shooter)
+        return std::nullopt;
+    return resolveShot(shooterId, shooter->getObject3D().getPosition(),
+                       direction, slot, action);
+}
+std::optional<Room::ShotHit> Room::resolveShot(uint64_t shooterId,
+                                               const Vector3f& origin,
+                                               const Vector3f& direction,
+                                               uint8_t slot, uint8_t action)
+{
+    return m_shotHandler(*this, shooterId, origin, direction, slot, action);
+}
+void Room::setShotOcclusionHandler(ShotOcclusionHandler handler)
+{
+    m_shotOcclusionHandler = std::move(handler);
+}
+void Room::setRaycastHandler(ShotOcclusionHandler handler)
+{
+    setShotOcclusionHandler(std::move(handler));
+}
+bool Room::hasShotOcclusionHandler() const
+{
+    return static_cast<bool>(m_shotOcclusionHandler);
+}
+bool Room::hasRaycastHandler() const
+{
+    return hasShotOcclusionHandler();
+}
+bool Room::canHitTarget(uint64_t shooterId, const Vector3f& origin,
+                        const Vector3f& direction, uint64_t targetId)
+{
+    return !m_shotOcclusionHandler ||
+           m_shotOcclusionHandler(*this, shooterId, origin, direction, targetId);
+}
+bool Room::canHitTarget(uint64_t shooterId, const Vector3f& direction,
+                        uint64_t targetId)
+{
+    auto shooter = ClientStorage::getClientById(shooterId);
+    if (!shooter)
+        return false;
+    return canHitTarget(shooterId, shooter->getObject3D().getPosition(),
+                        direction, targetId);
 }
 void Room::setShot2DHandler(Shot2DHandler handler)
 {

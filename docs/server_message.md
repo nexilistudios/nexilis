@@ -202,6 +202,32 @@ valid hit does not damage anyone. Rooms without a shot handler reject shot reque
 Damage also requires an application-installed combat handler to approve the
 server-resolved shooter and target. Rooms without a combat handler deny damage.
 
+The preferred shot handler receives the room, the shooter ID, the shooter's
+server-owned origin, the client-supplied direction, the slot, and the action:
+
+```cpp
+std::optional<Room::ShotHit> handler(Room& room, uint64_t shooterId,
+                                     const Vector3f& origin,
+                                     const Vector3f& direction,
+                                     uint8_t slot, uint8_t action);
+```
+
+The origin comes from the shooter's server-side `Object3D` position, never from
+the packet. Use it with server-owned map geometry (and a bounded, server-approved
+lag-compensation window, if any) to decide what the ray actually hits. A
+direction cone alone can return a target behind a wall. The legacy four-argument
+handler without an origin is still accepted for source compatibility, but new
+applications should use the origin-aware form.
+
+A room may additionally install `Room::setShotOcclusionHandler` (also available as
+`Room::setRaycastHandler`) with the signature
+`bool(Room& room, uint64_t shooterId, const Vector3f& origin, const Vector3f& direction, uint64_t targetId)`.
+After the shot handler resolves a hit and the library validates the target and
+damage, the library calls this gate before changing health or recording a kill.
+Returning `false` rejects the shot with `invalid_input`. With no gate installed,
+hits are accepted as before. The gate is an application policy hook: the library
+still has no map or collision data.
+
 Client team selection requests are rejected by default. The server application
 sets the selectable names for each room with `Room::setAvailableTeams`, for
 example `room.setAvailableTeams({"Red", "Blue", "Green"})`. The number of names
