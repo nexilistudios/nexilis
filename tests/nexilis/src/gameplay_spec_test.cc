@@ -908,6 +908,75 @@ TEST_F(GameplaySpecTest, ShootRejectsZeroDirectionAndNormalizesNonUnitDirection)
     EXPECT_FLOAT_EQ(room->getPlayerHealth(TARGET_ID), DEFAULT_HEALTH - 25.0f);
 }
 
+TEST_F(GameplaySpecTest, ShootRejectsUnknownActionWithoutConsumingCooldown)
+{
+    setUpRoom();
+    setUpOpposingTeams();
+    command.getServerConfig().getGameplayLimits().setMaxShootingRate(1.0f);
+
+    int handlerCalls = 0;
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    room->setShotHandler(
+            [&](server::Room&, uint64_t, const Vector3f&, const Vector3f&, uint8_t, uint8_t)
+            {
+                ++handlerCalls;
+                return m_nextHit;
+            });
+
+    nx_data unknownAction{static_cast<uint8_t>(CommandType::room),
+                          static_cast<uint8_t>(RoomCommandType::Root::player_3D),
+                          static_cast<uint8_t>(RoomCommandType::PlayerType::shoot)};
+    auto direction = Util::convertToByteVector(Vector3f{0.0f, 0.0f, -1.0f});
+    unknownAction.insert(unknownAction.end(), direction.begin(), direction.end());
+    unknownAction.emplace_back(1);   // slot
+    unknownAction.emplace_back(200); // invalid action (must not bypass cooldown)
+
+    EXPECT_EQ(read(unknownAction, *m_sender), server::CommandResult::invalid_input);
+    EXPECT_EQ(handlerCalls, 0);
+
+    // Unknown action must not have consumed the fire cooldown.
+    m_nextHit = server::Room::ShotHit{TARGET_ID, 25.0f};
+    ASSERT_EQ(read(shootBytes(TARGET_ID, 25.0f), *m_sender), server::CommandResult::success);
+    EXPECT_EQ(handlerCalls, 1);
+    EXPECT_FLOAT_EQ(room->getPlayerHealth(TARGET_ID), DEFAULT_HEALTH - 25.0f);
+}
+
+TEST_F(GameplaySpecTest, ShootReloadActionIsAcceptedAndDoesNotConsumeFireCooldown)
+{
+    setUpRoom();
+    setUpOpposingTeams();
+    command.getServerConfig().getGameplayLimits().setMaxShootingRate(1.0f);
+
+    int handlerCalls = 0;
+    uint8_t observedAction = 255;
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    room->setShotHandler(
+            [&](server::Room&, uint64_t, const Vector3f&, const Vector3f&, uint8_t, uint8_t action)
+            {
+                ++handlerCalls;
+                observedAction = action;
+                return std::nullopt; // reload resolves to no hit
+            });
+
+    // Reload packet: zero direction, action = 1 (matches client reload encoding).
+    nx_data reload{static_cast<uint8_t>(CommandType::room),
+                   static_cast<uint8_t>(RoomCommandType::Root::player_3D),
+                   static_cast<uint8_t>(RoomCommandType::PlayerType::shoot)};
+    auto direction = Util::convertToByteVector(Vector3f{0.0f, 0.0f, 0.0f});
+    reload.insert(reload.end(), direction.begin(), direction.end());
+    reload.emplace_back(1); // slot
+    reload.emplace_back(1); // reload
+
+    EXPECT_EQ(read(reload, *m_sender), server::CommandResult::success);
+    EXPECT_EQ(handlerCalls, 1);
+    EXPECT_EQ(observedAction, 1);
+
+    // Reload must not consume the fire cooldown.
+    m_nextHit = server::Room::ShotHit{TARGET_ID, 25.0f};
+    ASSERT_EQ(read(shootBytes(TARGET_ID, 25.0f), *m_sender), server::CommandResult::success);
+    EXPECT_EQ(handlerCalls, 2);
+}
+
 TEST_F(GameplaySpecTest, OcclusionHandlerVetoesShotThroughWall)
 {
     setUpRoom();

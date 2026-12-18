@@ -52,20 +52,30 @@ CommandResult ServerImpl::room_player3d_shoot(const DefaultArgs& args)
     // A client cannot decide whom it hit or how much damage it dealt.
     if (!room->hasShotHandler() || payload.size() != 14)
         return CommandResult::invalid_input;
+    const uint8_t slot = payload[12];
+    const uint8_t action = payload[13];
+    // 0 = fire, 1 = reload. Unknown actions must not bypass validation/cooldown.
+    if (action != 0 && action != 1)
+        return CommandResult::invalid_input;
+
     auto direction = Util::vector3fFromFront(payload);
     if (!std::isfinite(direction.x) || !std::isfinite(direction.y) ||
         !std::isfinite(direction.z))
         return CommandResult::invalid_input;
-    // Widen before computing length: squaring finite floats can overflow or
-    // underflow, producing a zero or non-unit direction for the handler.
-    const double length = std::hypot(static_cast<double>(direction.x),
-                                     static_cast<double>(direction.y),
-                                     static_cast<double>(direction.z));
-    if (!std::isfinite(length) || length == 0.0)
-        return CommandResult::invalid_input;
-    direction = Vector3f(static_cast<float>(direction.x / length),
-                         static_cast<float>(direction.y / length),
-                         static_cast<float>(direction.z / length));
+    if (action == 0)
+    {
+        // Widen before computing length: squaring finite floats can overflow or
+        // underflow, producing a zero or non-unit direction for the handler.
+        const double length = std::hypot(static_cast<double>(direction.x),
+                                         static_cast<double>(direction.y),
+                                         static_cast<double>(direction.z));
+        if (!std::isfinite(length) || length == 0.0)
+            return CommandResult::invalid_input;
+        direction = Vector3f(static_cast<float>(direction.x / length),
+                             static_cast<float>(direction.y / length),
+                             static_cast<float>(direction.z / length));
+    }
+    // Reload (action == 1) has no aim direction; the client sends a zero vector.
 
     // The origin is server-owned state. A client-supplied origin would let a
     // player start its ray on the far side of cover.
@@ -75,7 +85,7 @@ CommandResult ServerImpl::room_player3d_shoot(const DefaultArgs& args)
     // Reserve the cooldown before invoking the application callback. A miss
     // still consumes a shot; reload requests do not.
     const auto interval = limits.shotInterval();
-    if (payload[13] == 0 && interval.count() > 0.0f &&
+    if (action == 0 && interval.count() > 0.0f &&
         !user.acceptShot(std::chrono::steady_clock::now(), interval))
     {
         Log::warning("Shoot: player ", user.getId(),
@@ -83,8 +93,7 @@ CommandResult ServerImpl::room_player3d_shoot(const DefaultArgs& args)
                      limits.getMaxShootingRate(), " shots per second");
         return CommandResult::invalid_input;
     }
-    const auto hit = room->resolveShot(user.getId(), origin, direction,
-                                       payload[12], payload[13]);
+    const auto hit = room->resolveShot(user.getId(), origin, direction, slot, action);
     if (!hit)
         return CommandResult::success;
     targetId = hit->targetId;
