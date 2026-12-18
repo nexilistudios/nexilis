@@ -865,6 +865,49 @@ TEST_F(GameplaySpecTest, ShootHandlerReceivesServerOwnedOrigin)
     EXPECT_FLOAT_EQ(observedOrigin.z, 3.0f);
 }
 
+TEST_F(GameplaySpecTest, ShootRejectsZeroDirectionAndNormalizesNonUnitDirection)
+{
+    setUpRoom();
+    setUpOpposingTeams();
+    m_sender->getObject3D().setPosition({0.0f, 0.0f, 0.0f});
+
+    Vector3f observedDirection;
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    room->setShotHandler(
+            [&](server::Room&, uint64_t, const Vector3f&, const Vector3f& direction,
+                uint8_t, uint8_t)
+            {
+                observedDirection = direction;
+                return m_nextHit;
+            });
+
+    auto makeShoot = [](const Vector3f& direction)
+    {
+        nx_data bytes{static_cast<uint8_t>(CommandType::room),
+                      static_cast<uint8_t>(RoomCommandType::Root::player_3D),
+                      static_cast<uint8_t>(RoomCommandType::PlayerType::shoot)};
+        auto dir = Util::convertToByteVector(direction);
+        bytes.insert(bytes.end(), dir.begin(), dir.end());
+        bytes.emplace_back(1); // weapon slot
+        bytes.emplace_back(0); // fire
+        return bytes;
+    };
+
+    // Zero direction must not reach the handler.
+    EXPECT_EQ(read(makeShoot({0.0f, 0.0f, 0.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+
+    // A non-unit direction is normalized before dispatch.
+    m_nextHit = server::Room::ShotHit{TARGET_ID, 25.0f};
+    ASSERT_EQ(read(makeShoot({0.0f, 0.0f, -1000000.0f}), *m_sender),
+              server::CommandResult::success);
+    EXPECT_FLOAT_EQ(observedDirection.x, 0.0f);
+    EXPECT_FLOAT_EQ(observedDirection.y, 0.0f);
+    EXPECT_FLOAT_EQ(observedDirection.z, -1.0f);
+
+    EXPECT_FLOAT_EQ(room->getPlayerHealth(TARGET_ID), DEFAULT_HEALTH - 25.0f);
+}
+
 TEST_F(GameplaySpecTest, OcclusionHandlerVetoesShotThroughWall)
 {
     setUpRoom();

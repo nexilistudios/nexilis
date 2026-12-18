@@ -52,10 +52,20 @@ CommandResult ServerImpl::room_player3d_shoot(const DefaultArgs& args)
     // A client cannot decide whom it hit or how much damage it dealt.
     if (!room->hasShotHandler() || payload.size() != 14)
         return CommandResult::invalid_input;
-    const auto direction = Util::vector3fFromFront(payload);
+    auto direction = Util::vector3fFromFront(payload);
     if (!std::isfinite(direction.x) || !std::isfinite(direction.y) ||
         !std::isfinite(direction.z))
         return CommandResult::invalid_input;
+    // Widen before computing length: squaring finite floats can overflow or
+    // underflow, producing a zero or non-unit direction for the handler.
+    const double length = std::hypot(static_cast<double>(direction.x),
+                                     static_cast<double>(direction.y),
+                                     static_cast<double>(direction.z));
+    if (!std::isfinite(length) || length == 0.0)
+        return CommandResult::invalid_input;
+    direction = Vector3f(static_cast<float>(direction.x / length),
+                         static_cast<float>(direction.y / length),
+                         static_cast<float>(direction.z / length));
 
     // The origin is server-owned state. A client-supplied origin would let a
     // player start its ray on the far side of cover.
