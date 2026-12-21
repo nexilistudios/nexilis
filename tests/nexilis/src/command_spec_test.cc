@@ -245,6 +245,72 @@ TEST_F(CommandSpecTest, RejectsControlAndEmptyUsernamesBeforeMutationOrSend)
     EXPECT_EQ(sends, 1u);
 }
 
+TEST_F(CommandSpecTest, DefaultUsernamePolicyRejectsReservedAndDuplicateNames)
+{
+    auto& limits = spec.command.getServerConfig().getRoomLimits();
+    EXPECT_TRUE(limits.areUsernamesUnique());
+    const auto& reserved = limits.getReservedUsernames();
+    EXPECT_EQ(reserved.count("admin"), 1u);
+    EXPECT_EQ(reserved.count("server"), 1u);
+    EXPECT_EQ(reserved.count("system"), 1u);
+
+    auto client = server::ClientStorage::getClientById(spec.user.getId());
+    ASSERT_NE(client, nullptr);
+    client->setUsername("start");
+    unsigned sends = 0;
+    spec.user.setBoostTCPSend([&](const nx_data&)
+                              { ++sends; });
+
+    auto request = [](const std::string& name)
+    {
+        nx_data bytes{0, 0, 1};
+        bytes.insert(bytes.end(), name.begin(), name.end());
+        return bytes;
+    };
+
+    EXPECT_EQ(spec.read(request("ADMIN")), server::CommandResult::unauthorized);
+    EXPECT_EQ(spec.read(request("Server")), server::CommandResult::unauthorized);
+    EXPECT_EQ(spec.read(request("system")), server::CommandResult::unauthorized);
+
+    auto other = std::make_shared<server::User>(2, "other-address");
+    other->setUsername("Taken");
+    ASSERT_TRUE(server::ClientStorage::add(other));
+    EXPECT_EQ(spec.read(request("taken")), server::CommandResult::unauthorized);
+
+    EXPECT_EQ(client->getUsername(), "start");
+    EXPECT_EQ(sends, 0u);
+
+    EXPECT_EQ(spec.read(request("unique_name")), server::CommandResult::success);
+    EXPECT_EQ(client->getUsername(), "unique_name");
+    EXPECT_EQ(sends, 1u);
+}
+
+TEST_F(CommandSpecTest, UsernamePolicyCanAllowDuplicatesWhenExplicitlyRelaxed)
+{
+    auto& limits = spec.command.getServerConfig().getRoomLimits();
+    limits.setUsernamesUnique(false);
+    limits.setReservedUsernames({});
+
+    auto client = server::ClientStorage::getClientById(spec.user.getId());
+    ASSERT_NE(client, nullptr);
+    client->setUsername("start");
+
+    auto other = std::make_shared<server::User>(2, "other-address");
+    other->setUsername("Taken");
+    ASSERT_TRUE(server::ClientStorage::add(other));
+
+    auto request = [](const std::string& name)
+    {
+        nx_data bytes{0, 0, 1};
+        bytes.insert(bytes.end(), name.begin(), name.end());
+        return bytes;
+    };
+
+    EXPECT_EQ(spec.read(request("admin")), server::CommandResult::success);
+    EXPECT_EQ(spec.read(request("taken")), server::CommandResult::success);
+    EXPECT_EQ(client->getUsername(), "taken");
+}
+
 TEST_F(CommandSpecTest, ReservedAndDuplicateUsernamesAreRejectedWhenConfigured)
 {
     auto& limits = spec.command.getServerConfig().getRoomLimits();

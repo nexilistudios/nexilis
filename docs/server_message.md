@@ -820,14 +820,19 @@ Zero disables the corresponding client operation. Object/item requests at the
 cap fail before insertion or broadcast; deletions free capacity. Username
 updates above the configured size are rejected before state changes or sending.
 Client usernames are also rejected when empty or when they contain NUL or other
-control bytes. `setReservedUsernames`/`addReservedUsername` define names clients
-may not claim (ASCII case-insensitive), and `setUsernamesUnique(true)` rejects a
-name already used by another live client. `setUsernameValidator` installs an
-additional `(username, accountId)` policy callback; the account ID is empty for
-passwordless clients. Malformed names return `invalid_input`, while reserved,
-duplicate, or validator-rejected names return `unauthorized`. Every rejection
-leaves the stored username and outgoing messages unchanged. The room opt-in
-gates remain required for client object/item creation.
+control bytes. `admin`, `server`, and `system` are reserved by default, and
+client-claimed names must be unique among live clients; both comparisons are
+ASCII case-insensitive. `setReservedUsernames` replaces the default reserved
+set, `addReservedUsername` extends it, and `setUsernamesUnique(false)` opts out
+of uniqueness only when duplicate display names are intentional. Server code may
+still assign any name directly. `setUsernameValidator` installs an additional
+`(username, accountId)` policy callback; the account ID is empty for
+passwordless clients, and account-backed games should derive display names from
+authenticated accounts rather than trusting client requests. Malformed names
+return `invalid_input`, while reserved, duplicate, or validator-rejected names
+return `unauthorized`. Every rejection leaves the stored username and outgoing
+messages unchanged. The room opt-in gates remain required for client object/item
+creation.
 
 Server `Room::tryAddObject` and `tryAddGameItem` check capacity and insert under
 a resource mutex shared with server additions and deletions. Direct server

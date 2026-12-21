@@ -99,6 +99,8 @@ public:
 
     /// Names clients may not set for themselves. Comparisons are
     /// case-insensitive for ASCII names; server code may still assign them.
+    /// `admin`, `server`, and `system` are reserved by default. The setter
+    /// replaces the default set, so include those names to keep the policy.
     void setReservedUsernames(std::unordered_set<std::string> names)
     {
         m_reservedUsernames = std::move(names);
@@ -113,7 +115,8 @@ public:
     }
 
     /// Reject usernames already used by another live client. Comparison is
-    /// case-insensitive for ASCII names. Disabled by default.
+    /// case-insensitive for ASCII names. Enabled by default; applications can
+    /// disable it only when duplicate display names are intentional.
     void setUsernamesUnique(bool unique)
     {
         m_usernamesUnique = unique;
@@ -154,8 +157,8 @@ private:
     std::size_t m_maxGameItemsPerRoom = 1024;
     std::size_t m_maxUsernameLength = 64;
     UsernameValidator m_usernameValidator;
-    std::unordered_set<std::string> m_reservedUsernames;
-    bool m_usernamesUnique = false;
+    std::unordered_set<std::string> m_reservedUsernames{"admin", "server", "system"};
+    bool m_usernamesUnique = true;
 
     static inline const RoomLimits* m_limits = nullptr;
 };
