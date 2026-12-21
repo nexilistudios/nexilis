@@ -17,6 +17,7 @@
 #ifndef NEXILIS_SERVER_USER_HH
 #define NEXILIS_SERVER_USER_HH
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bitset>
@@ -132,7 +133,8 @@ public:
 
     void setRoomId(uint64_t roomId)
     {
-        m_roomId.store(roomId);
+        if (m_roomId.exchange(roomId) != roomId)
+            resetPositionBudget();
     }
 
     uint64_t getRoomId() const
@@ -254,6 +256,41 @@ public:
     /// At most 0.25 seconds may be banked; the budget refills in real time.
     bool acceptMovementDuration(std::chrono::steady_clock::time_point now,
                                 float durationSeconds);
+
+    /// Atomically check and record a client-declared position update. The
+    /// first accepted update after joining or spawning is treated as initial
+    /// placement and is not distance-limited; the application handler must
+    /// still approve it. Later updates may travel at most `maxSpeed` units
+    /// per second, plus a small tolerance for clock and floating-point error.
+    /// The distance must be measured from the server's current position.
+    bool acceptPositionUpdate(std::chrono::steady_clock::time_point now,
+                              double distance, float maxSpeed)
+    {
+        constexpr double tolerance = 0.05;
+        std::lock_guard lock(m_positionMutex);
+        if (!m_positionBudgetInitialized)
+        {
+            m_positionBudgetInitialized = true;
+            m_lastPositionUpdate = now;
+            return true;
+        }
+        const std::chrono::duration<float> elapsed = now - m_lastPositionUpdate;
+        const double allowed = std::max(0.0, static_cast<double>(maxSpeed) * elapsed.count()) +
+                               tolerance;
+        if (distance > allowed)
+            return false;
+        m_lastPositionUpdate = now;
+        return true;
+    }
+
+    /// Permit the next direct position request to place the player, for
+    /// example after a server-controlled respawn.
+    void resetPositionBudget()
+    {
+        std::lock_guard lock(m_positionMutex);
+        m_positionBudgetInitialized = false;
+        m_lastPositionUpdate = {};
+    }
 
     void setUsername(const std::string& username)
     {
@@ -422,6 +459,9 @@ private:
     bool m_movementBudgetInitialized = false;
     std::chrono::steady_clock::time_point m_movementLastRefill{};
     double m_movementSeconds = 0.0;
+    mutable std::mutex m_positionMutex;
+    bool m_positionBudgetInitialized = false;
+    std::chrono::steady_clock::time_point m_lastPositionUpdate{};
 
     // Transport presence. A user stays registered while any stream connection,
     // datagram transport, or pending handshake remains.

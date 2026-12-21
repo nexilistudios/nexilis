@@ -78,6 +78,11 @@ User::User(User&& other) noexcept
         m_movementSeconds = other.m_movementSeconds;
     }
     {
+        std::lock_guard<std::mutex> lock(other.m_positionMutex);
+        m_positionBudgetInitialized = other.m_positionBudgetInitialized;
+        m_lastPositionUpdate = other.m_lastPositionUpdate;
+    }
+    {
         std::lock_guard<std::mutex> lock(other.m_sendMutex);
         m_boostTCPSendToClient = std::move(other.m_boostTCPSendToClient);
         m_boostUDPSendToClient = std::move(other.m_boostUDPSendToClient);
@@ -129,6 +134,11 @@ User& User::operator=(User&& other) noexcept
             m_movementBudgetInitialized = other.m_movementBudgetInitialized;
             m_movementLastRefill = other.m_movementLastRefill;
             m_movementSeconds = other.m_movementSeconds;
+        }
+        {
+            std::scoped_lock lock(m_positionMutex, other.m_positionMutex);
+            m_positionBudgetInitialized = other.m_positionBudgetInitialized;
+            m_lastPositionUpdate = other.m_lastPositionUpdate;
         }
         {
             std::scoped_lock lock(m_sendMutex, other.m_sendMutex);

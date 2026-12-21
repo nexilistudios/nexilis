@@ -1105,6 +1105,66 @@ TEST_F(GameplaySpecTest, PositionAcceptsConfiguredBoundary)
     EXPECT_DOUBLE_EQ(targetMessages[0].at("x").as_double(), 50.0);
 }
 
+TEST_F(GameplaySpecTest, PositionRejectsTeleportAfterInitialPlacement)
+{
+    setUpRoom();
+    command.getServerConfig().getGameplayLimits().setMaxMovementSpeed(100.0f);
+    auto targetMessages = receivedMessages(*m_target);
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    int handlerCalls = 0;
+    room->setPosition3DHandler([&](uint64_t, const Vector3f&, float)
+                               {
+                                   ++handlerCalls;
+                                   return true; });
+
+    ASSERT_EQ(read(player3DPositionBytes({0.0f, 0.0f, 0.0f}), *m_sender),
+              server::CommandResult::success);
+    EXPECT_EQ(read(player3DPositionBytes({200.0f, 0.0f, 0.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+
+    const auto serverPosition = m_sender->getObject3D().getPosition();
+    EXPECT_FLOAT_EQ(serverPosition.x, 0.0f);
+    EXPECT_FLOAT_EQ(serverPosition.y, 0.0f);
+    EXPECT_FLOAT_EQ(serverPosition.z, 0.0f);
+    // The application handler still sees the request; the library rejects the
+    // impossible jump after the handler approves it.
+    EXPECT_EQ(handlerCalls, 2);
+    EXPECT_EQ(targetMessages.size(), 1);
+}
+
+TEST_F(GameplaySpecTest, PositionAcceptsMovementWithinSpeedBudget)
+{
+    setUpRoom();
+    command.getServerConfig().getGameplayLimits().setMaxMovementSpeed(100.0f);
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    room->setPosition3DHandler([](uint64_t, const Vector3f&, float)
+                               { return true; });
+
+    ASSERT_EQ(read(player3DPositionBytes({0.0f, 0.0f, 0.0f}), *m_sender),
+              server::CommandResult::success);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    EXPECT_EQ(read(player3DPositionBytes({1.0f, 0.0f, 0.0f}), *m_sender),
+              server::CommandResult::success);
+    EXPECT_FLOAT_EQ(m_sender->getObject3D().getPosition().x, 1.0f);
+}
+
+TEST_F(GameplaySpecTest, PositionBudgetResetsOnSpawn)
+{
+    setUpRoom();
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    room->setPosition3DHandler([](uint64_t, const Vector3f&, float)
+                               { return true; });
+
+    ASSERT_EQ(read(player3DPositionBytes({0.0f, 0.0f, 0.0f}), *m_sender),
+              server::CommandResult::success);
+    EXPECT_EQ(read(player3DPositionBytes({200.0f, 0.0f, 0.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+    room->spawnPlayer(SENDER_ID);
+    EXPECT_EQ(read(player3DPositionBytes({200.0f, 0.0f, 0.0f}), *m_sender),
+              server::CommandResult::success);
+    EXPECT_FLOAT_EQ(m_sender->getObject3D().getPosition().x, 200.0f);
+}
+
 TEST_F(GameplaySpecTest, MovementClampsSpeedToLimit)
 {
     setUpRoom();
@@ -2306,6 +2366,30 @@ TEST_F(GameplaySpecTest, Player2DPositionRequiresServerApproval)
     EXPECT_TRUE(targetMessages.empty());
     EXPECT_EQ(read(player2DPositionBytes({4.0f, 0.0f}), *m_sender),
               server::CommandResult::success);
+    EXPECT_EQ(targetMessages.size(), 1);
+}
+
+TEST_F(GameplaySpecTest, Player2DPositionRejectsTeleportAfterInitialPlacement)
+{
+    setUpRoom();
+    command.getServerConfig().getGameplayLimits().setMaxMovementSpeed(100.0f);
+    auto targetMessages = receivedMessages(*m_target);
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    int handlerCalls = 0;
+    room->setPosition2DHandler([&](uint64_t, const Vector2f&)
+                               {
+                                   ++handlerCalls;
+                                   return true; });
+
+    ASSERT_EQ(read(player2DPositionBytes({0.0f, 0.0f}), *m_sender),
+              server::CommandResult::success);
+    EXPECT_EQ(read(player2DPositionBytes({200.0f, 0.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+
+    const auto serverPosition = m_sender->getObject2D().getPosition();
+    EXPECT_FLOAT_EQ(serverPosition.x, 0.0f);
+    EXPECT_FLOAT_EQ(serverPosition.y, 0.0f);
+    EXPECT_EQ(handlerCalls, 2);
     EXPECT_EQ(targetMessages.size(), 1);
 }
 

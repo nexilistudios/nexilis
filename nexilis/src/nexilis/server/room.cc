@@ -592,6 +592,10 @@ void Room::setSpawnHandler(SpawnHandler handler)
 }
 void Room::spawnPlayer(uint64_t playerId)
 {
+    // A respawn is a server-controlled placement. The next client position
+    // request starts a fresh travel budget from the new authoritative position.
+    if (auto user = ClientStorage::getClientById(playerId))
+        user->resetPositionBudget();
     if (m_spawnHandler)
         m_spawnHandler(*this, playerId);
 }

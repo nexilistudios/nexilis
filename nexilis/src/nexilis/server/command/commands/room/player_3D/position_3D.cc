@@ -19,6 +19,7 @@
 #include <nexilis/server/gameplay_limits.hh>
 #include <nexilis/server/room_storage.hh>
 
+#include <chrono>
 #include <cmath>
 
 namespace nexilis::server
@@ -70,8 +71,19 @@ CommandResult ServerImpl::room_player3d_position(const DefaultArgs& args)
     }
     if (!currentRoom->isClientPositionAllowed())
         return CommandResult::invalid_input;
+
+    // A permissive position handler must not be able to approve a cross-map
+    // teleport. Measure from the server's authoritative position before the
+    // handler runs, not from anything the client sent.
+    const auto currentPosition = user.getObject3D().getPosition();
+    const double distance = std::hypot(static_cast<double>(vector.x) - currentPosition.x,
+                                       static_cast<double>(vector.y) - currentPosition.y,
+                                       static_cast<double>(vector.z) - currentPosition.z);
     if (!currentRoom->canSetPosition3D(user.getId(), vector, yaw))
         return CommandResult::unauthorized;
+    if (!user.acceptPositionUpdate(std::chrono::steady_clock::now(), distance,
+                                   limits.getMaxMovementSpeed()))
+        return CommandResult::invalid_input;
 
     user.getObject3D().setPosition(vector);
     user.getObject3D().setYaw(yaw);

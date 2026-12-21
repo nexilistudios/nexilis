@@ -185,9 +185,15 @@ a room that wants direct client positions must separately call
 `Room::setPosition2DHandler` for the dimensions it accepts. The server calls the
 handler with the requested in-bounds position (and normalized 3D yaw) before changing the
 player state or broadcasting. A missing handler or one that returns false rejects
-the request. The application must check travel distance, collision, and any
-other game rules using server-owned state; the library cannot infer game
-geometry. Configure these handlers before serving room traffic.
+the request. After the first accepted placement (the first request after
+joining or a server-controlled spawn), the library also limits direct position
+changes to `GameplayLimits::getMaxMovementSpeed()` units per second measured
+from the server's current position, with a small tolerance for timing and
+floating-point error. A request that exceeds that travel budget is rejected; it
+is never clamped. The application must still check collision, walkable
+geometry, teleporter rules, and any other game rules using server-owned state;
+the library cannot infer game geometry. Configure these handlers before serving
+room traffic.
 
 The same room setting gates `room/player_2D/position`. This request requires
 exactly two finite floats within the configured horizontal bounds. Malformed,
