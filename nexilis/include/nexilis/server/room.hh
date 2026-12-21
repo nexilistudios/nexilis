@@ -55,6 +55,14 @@ public:
     using TeamSelectionHandler = std::function<bool(uint64_t playerId, const std::string& team)>;
     using MovementInputHandler = std::function<bool(uint64_t playerId, const Vector3f& input, float yaw)>;
     using Movement2DInputHandler = std::function<bool(uint64_t playerId, const Vector2f& input)>;
+    /// Optional server-owned geometry check for legacy client-declared
+    /// movement. Return false to reject a proposed move.
+    using Movement3DPathHandler = std::function<bool(uint64_t playerId,
+                                                     const Vector3f& from,
+                                                     const Vector3f& to)>;
+    using Movement2DPathHandler = std::function<bool(uint64_t playerId,
+                                                     const Vector2f& from,
+                                                     const Vector2f& to)>;
     using Position3DHandler = std::function<bool(uint64_t playerId, const Vector3f& position, float yaw)>;
     using Position2DHandler = std::function<bool(uint64_t playerId, const Vector2f& position)>;
     using Dimension3DHandler = std::function<bool(uint64_t playerId, const Vector3f& dimensions)>;
@@ -384,11 +392,19 @@ public:
     void setMovementInputHandler(MovementInputHandler handler);
     bool onMovementInput(uint64_t playerId, const Vector3f& input, float yaw);
     bool hasMovementInputHandler() const;
+    /// Validate legacy 3D movement against server-owned geometry. A missing
+    /// handler allows the move; the library cannot infer map collision.
+    void setMovement3DPathHandler(Movement3DPathHandler handler);
+    bool canMove3D(uint64_t playerId, const Vector3f& from, const Vector3f& to) const;
     /// An application callback for server-owned 2D movement. The packet's
     /// duration is ignored; the callback must queue bounded input for its tick.
     void setMovement2DInputHandler(Movement2DInputHandler handler);
     bool onMovement2DInput(uint64_t playerId, const Vector2f& input);
     bool hasMovement2DInputHandler() const;
+    /// Validate legacy 2D movement against server-owned geometry. A missing
+    /// handler allows the move.
+    void setMovement2DPathHandler(Movement2DPathHandler handler);
+    bool canMove2D(uint64_t playerId, const Vector2f& from, const Vector2f& to) const;
     /// Allow legacy client-declared 2D displacement and 3D velocity/duration.
     /// Disabled by default because the library cannot check game geometry.
     void setLegacyClientMovementAllowed(bool allowed);
@@ -541,7 +557,9 @@ private:
     CombatHandler m_combatHandler;
     TeamSelectionHandler m_teamSelectionHandler;
     MovementInputHandler m_movementInputHandler;
+    Movement3DPathHandler m_movement3DPathHandler;
     Movement2DInputHandler m_movement2DInputHandler;
+    Movement2DPathHandler m_movement2DPathHandler;
     Position3DHandler m_position3DHandler;
     Position2DHandler m_position2DHandler;
     Dimension3DHandler m_dimension3DHandler;

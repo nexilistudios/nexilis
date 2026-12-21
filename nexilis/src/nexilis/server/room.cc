@@ -50,7 +50,9 @@ Room::Room(Room&& other)
       m_combatHandler(std::move(other.m_combatHandler)),
       m_teamSelectionHandler(std::move(other.m_teamSelectionHandler)),
       m_movementInputHandler(std::move(other.m_movementInputHandler)),
+      m_movement3DPathHandler(std::move(other.m_movement3DPathHandler)),
       m_movement2DInputHandler(std::move(other.m_movement2DInputHandler)),
+      m_movement2DPathHandler(std::move(other.m_movement2DPathHandler)),
       m_position3DHandler(std::move(other.m_position3DHandler)),
       m_position2DHandler(std::move(other.m_position2DHandler)),
       m_dimension3DHandler(std::move(other.m_dimension3DHandler)),
@@ -101,7 +103,9 @@ Room& Room::operator=(Room&& other)
         m_combatHandler = std::move(other.m_combatHandler);
         m_teamSelectionHandler = std::move(other.m_teamSelectionHandler);
         m_movementInputHandler = std::move(other.m_movementInputHandler);
+        m_movement3DPathHandler = std::move(other.m_movement3DPathHandler);
         m_movement2DInputHandler = std::move(other.m_movement2DInputHandler);
+        m_movement2DPathHandler = std::move(other.m_movement2DPathHandler);
         m_position3DHandler = std::move(other.m_position3DHandler);
         m_position2DHandler = std::move(other.m_position2DHandler);
         m_dimension3DHandler = std::move(other.m_dimension3DHandler);
@@ -490,6 +494,14 @@ bool Room::hasMovementInputHandler() const
 {
     return static_cast<bool>(m_movementInputHandler);
 }
+void Room::setMovement3DPathHandler(Movement3DPathHandler handler)
+{
+    m_movement3DPathHandler = std::move(handler);
+}
+bool Room::canMove3D(uint64_t playerId, const Vector3f& from, const Vector3f& to) const
+{
+    return !m_movement3DPathHandler || m_movement3DPathHandler(playerId, from, to);
+}
 void Room::setMovement2DInputHandler(Movement2DInputHandler handler)
 {
     m_movement2DInputHandler = std::move(handler);
@@ -501,6 +513,14 @@ bool Room::onMovement2DInput(uint64_t playerId, const Vector2f& input)
 bool Room::hasMovement2DInputHandler() const
 {
     return static_cast<bool>(m_movement2DInputHandler);
+}
+void Room::setMovement2DPathHandler(Movement2DPathHandler handler)
+{
+    m_movement2DPathHandler = std::move(handler);
+}
+bool Room::canMove2D(uint64_t playerId, const Vector2f& from, const Vector2f& to) const
+{
+    return !m_movement2DPathHandler || m_movement2DPathHandler(playerId, from, to);
 }
 void Room::setLegacyClientMovementAllowed(bool allowed)
 {

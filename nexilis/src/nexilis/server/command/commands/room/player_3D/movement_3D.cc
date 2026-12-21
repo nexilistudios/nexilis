@@ -97,9 +97,6 @@ CommandResult ServerImpl::room_player3d_movement(const DefaultArgs& args)
     auto movement_vector = Vector3f(vec_x, vec_y, vec_z);
     try
     {
-        if (!user.acceptMovementDuration(std::chrono::steady_clock::now(), delta))
-            return CommandResult::invalid_input;
-
         // The client sends a movement vector (velocity) together with the
         // frame duration. Displacement for this packet is velocity * delta.
         // Applying it exactly once (instead of via a tick-rate easing loop)
@@ -123,6 +120,11 @@ CommandResult ServerImpl::room_player3d_movement(const DefaultArgs& args)
                          ") clamped to (", clamped_pos.x, ", ", clamped_pos.y, ", ", clamped_pos.z, ")");
         }
 
+        if (!room->canMove3D(user.getId(), current_pos, clamped_pos))
+            return CommandResult::invalid_input;
+        if (!user.acceptMovementDuration(std::chrono::steady_clock::now(), delta))
+            return CommandResult::invalid_input;
+
         // Overlap validation: when the room forbids clients from sharing
         // positions, drop this move if the new position would intersect
         // another client. The position is not applied nor broadcast.
@@ -144,12 +146,12 @@ CommandResult ServerImpl::room_player3d_movement(const DefaultArgs& args)
                 auto other_dimensions = other->getObject3D().getDimensions();
 
                 bool intersects =
-                        new_pos.x - dimensions.x / 2 < other_pos.x + other_dimensions.x / 2 &&
-                        new_pos.x + dimensions.x / 2 > other_pos.x - other_dimensions.x / 2 &&
-                        new_pos.y - dimensions.y / 2 < other_pos.y + other_dimensions.y / 2 &&
-                        new_pos.y + dimensions.y / 2 > other_pos.y - other_dimensions.y / 2 &&
-                        new_pos.z - dimensions.z / 2 < other_pos.z + other_dimensions.z / 2 &&
-                        new_pos.z + dimensions.z / 2 > other_pos.z - other_dimensions.z / 2;
+                        clamped_pos.x - dimensions.x / 2 < other_pos.x + other_dimensions.x / 2 &&
+                        clamped_pos.x + dimensions.x / 2 > other_pos.x - other_dimensions.x / 2 &&
+                        clamped_pos.y - dimensions.y / 2 < other_pos.y + other_dimensions.y / 2 &&
+                        clamped_pos.y + dimensions.y / 2 > other_pos.y - other_dimensions.y / 2 &&
+                        clamped_pos.z - dimensions.z / 2 < other_pos.z + other_dimensions.z / 2 &&
+                        clamped_pos.z + dimensions.z / 2 > other_pos.z - other_dimensions.z / 2;
                 if (intersects)
                 {
                     return CommandResult::success;

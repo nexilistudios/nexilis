@@ -156,11 +156,18 @@ velocity plus float delta time, or one additional float yaw. Movement responses
 relay that yaw, and the legacy form uses zero. Rooms reject legacy 2D and 3D
 movement by default. A server application may explicitly call
 `Room::setLegacyClientMovementAllowed(true)` for a room that trusts client-declared
-movement; the resulting motion is not checked against game geometry. The legacy
-movement handler rejects durations outside (0, 0.25] seconds and applies each
-accepted move during command dispatch. The 2D movement request uses the same
-duration range and applies its vector as one displacement rather than streaming
-tick updates.
+movement. This mode is a speed and world-bounds limiter, not a collision system:
+the library has no map geometry and cannot stop a player from walking through
+walls. Applications that need collision can install
+`Room::setMovement3DPathHandler` or `Room::setMovement2DPathHandler`. These
+callbacks receive the server-known start and clamped destination and can reject
+a blocked move. A missing path handler allows the move. Prefer the movement
+input handlers below for competitive games so the server owns movement entirely.
+The legacy movement handler rejects durations outside (0, 0.25] seconds and
+applies each accepted move during command dispatch. The 2D movement request uses
+the same duration range and applies its vector as one displacement rather than
+streaming tick updates. Both paths clamp the stored position to the configured
+world bounds before overlap testing and storage.
 For these legacy handlers, the server also reserves each requested duration
 from a per-user budget shared across 2D, 3D, and transports. The budget refills
 at one second per second and holds at most 0.25 seconds, so sending many packets

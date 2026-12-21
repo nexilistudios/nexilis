@@ -1195,6 +1195,66 @@ TEST_F(GameplaySpecTest, MovementClampsResultingPositionToLimits)
     EXPECT_NEAR(serverPosition.x, 100.0f, 0.01f);
 }
 
+TEST_F(GameplaySpecTest, Movement2DClampsResultingPositionToLimits)
+{
+    setUpRoom();
+    command.getServerConfig().getGameplayLimits().setMaxHorizontalPosition(10.0f);
+    command.getServerConfig().getGameplayLimits().setMaxMovementSpeed(1000.0f);
+
+    m_sender->getObject2D().setPosition({9.0f, 0.0f});
+
+    ASSERT_EQ(read(player2DMovementBytes({100.0f, 0.0f}, 0.1f), *m_sender),
+              server::CommandResult::success);
+
+    const auto serverPosition = m_sender->getObject2D().getPosition();
+    EXPECT_FLOAT_EQ(serverPosition.x, 10.0f);
+    EXPECT_FLOAT_EQ(serverPosition.y, 0.0f);
+}
+
+TEST_F(GameplaySpecTest, Movement3DPathHandlerRejectsBlockedMove)
+{
+    setUpRoom();
+    auto targetMessages = receivedMessages(*m_target);
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    int handlerCalls = 0;
+    room->setMovement3DPathHandler([&](uint64_t playerId, const Vector3f& from,
+                                       const Vector3f& to)
+                                   {
+                                       EXPECT_EQ(playerId, SENDER_ID);
+                                       EXPECT_FLOAT_EQ(from.x, 0.0f);
+                                       EXPECT_FLOAT_EQ(to.x, 1.0f);
+                                       ++handlerCalls;
+                                       return false; });
+
+    EXPECT_EQ(read(player3DMovementBytes({10.0f, 0.0f, 0.0f}, 0.1f), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_FLOAT_EQ(m_sender->getObject3D().getPosition().x, 0.0f);
+    EXPECT_EQ(handlerCalls, 1);
+    EXPECT_TRUE(targetMessages.empty());
+}
+
+TEST_F(GameplaySpecTest, Movement2DPathHandlerRejectsBlockedMove)
+{
+    setUpRoom();
+    auto targetMessages = receivedMessages(*m_target);
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    int handlerCalls = 0;
+    room->setMovement2DPathHandler([&](uint64_t playerId, const Vector2f& from,
+                                       const Vector2f& to)
+                                   {
+                                       EXPECT_EQ(playerId, SENDER_ID);
+                                       EXPECT_FLOAT_EQ(from.x, 0.0f);
+                                       EXPECT_FLOAT_EQ(to.x, 5.0f);
+                                       ++handlerCalls;
+                                       return false; });
+
+    EXPECT_EQ(read(player2DMovementBytes({5.0f, 0.0f}, 0.1f), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_FLOAT_EQ(m_sender->getObject2D().getPosition().x, 0.0f);
+    EXPECT_EQ(handlerCalls, 1);
+    EXPECT_TRUE(targetMessages.empty());
+}
+
 TEST_F(GameplaySpecTest, ShootRateLimitDropsFastFollowUpShot)
 {
     setUpRoom();

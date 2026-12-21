@@ -65,14 +65,27 @@ CommandResult ServerImpl::room_player2d_movement(const DefaultArgs& args)
                                            static_cast<double>(vecY));
     if (displacement > static_cast<double>(GameplayLimits::get().getMaxMovementSpeed()) * delta)
         return CommandResult::invalid_input;
-    if (!user.acceptMovementDuration(std::chrono::steady_clock::now(), delta))
-        return CommandResult::invalid_input;
 
     // The 2D vector is the total displacement for the requested duration.
     // Apply it during dispatch so no worker outlives the user or room.
     const auto startPosition = user.getObject2D().getPosition();
-    const Vector2f newPosition(startPosition.x + vecX, startPosition.y + vecY);
-    if (!std::isfinite(newPosition.x) || !std::isfinite(newPosition.y))
+    const Vector2f proposedPosition(startPosition.x + vecX, startPosition.y + vecY);
+    if (!std::isfinite(proposedPosition.x) || !std::isfinite(proposedPosition.y))
+        return CommandResult::invalid_input;
+
+    // Clamp before validation, overlap testing, and storage so every check
+    // uses the position that will actually be stored.
+    const auto& limits = GameplayLimits::get();
+    const Vector2f newPosition(limits.clampHorizontal(proposedPosition.x),
+                               limits.clampHorizontal(proposedPosition.y));
+    if (newPosition.x != proposedPosition.x || newPosition.y != proposedPosition.y)
+    {
+        Log::warning("2D movement to (", proposedPosition.x, ", ", proposedPosition.y,
+                     ") clamped to (", newPosition.x, ", ", newPosition.y, ")");
+    }
+    if (!room->canMove2D(user.getId(), startPosition, newPosition))
+        return CommandResult::invalid_input;
+    if (!user.acceptMovementDuration(std::chrono::steady_clock::now(), delta))
         return CommandResult::invalid_input;
 
     const auto dimensions = user.getObject2D().getDimensions();
