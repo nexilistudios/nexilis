@@ -262,6 +262,18 @@ as `client::Room::getAvailableTeams()`, then send a selected name using
 behavior. Applications may set teams directly on the
 server with `Room::setPlayerTeam`.
 
+Client gameplay commands from a player with zero health are rejected by default.
+The library checks server-owned health before running any gameplay handler, so a
+dead client cannot submit direct positions, legacy or input-driven movement,
+dimension changes, shots, team requests, audio events, `match_action`, or room
+object/game-item changes. `Room::isPlayerAlive()` and `Room::canPlayerAct()`
+expose the same state to applications. Room management, chat, and information
+requests remain available after death. A game that intentionally lets dead
+players roam or act can call `Room::setDeadPlayersCanAct(true)`; applications
+using normal respawns should reset health through `Room::resetPlayerHealth()` in
+their own spawn logic. This gate is a backstop, not a substitute for handler
+checks such as round state, role, objective proximity, and cooldowns.
+
 Client game item creation, status changes, and deletion are disabled by default.
 A room can call `setClientGameItemCreationAllowed(true)` to opt into creation,
 but each request also requires a `Room::setGameItemCreationHandler` that approves

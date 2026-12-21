@@ -74,6 +74,7 @@ Room::Room(Room&& other)
       m_broadcastHandler(std::move(other.m_broadcastHandler)),
       m_clientPositionAllowed(other.m_clientPositionAllowed),
       m_legacyClientMovementAllowed(other.m_legacyClientMovementAllowed.load()),
+      m_deadPlayersCanAct(other.m_deadPlayersCanAct.load()),
       m_clientObjectCreationAllowed(other.m_clientObjectCreationAllowed),
       m_clientGameItemCreationAllowed(other.m_clientGameItemCreationAllowed),
       m_clientRoomRemovalAllowed(other.m_clientRoomRemovalAllowed),
@@ -127,6 +128,7 @@ Room& Room::operator=(Room&& other)
         m_broadcastHandler = std::move(other.m_broadcastHandler);
         m_clientPositionAllowed = other.m_clientPositionAllowed;
         m_legacyClientMovementAllowed.store(other.m_legacyClientMovementAllowed.load());
+        m_deadPlayersCanAct.store(other.m_deadPlayersCanAct.load());
         m_clientObjectCreationAllowed = other.m_clientObjectCreationAllowed;
         m_clientGameItemCreationAllowed = other.m_clientGameItemCreationAllowed;
         m_clientRoomRemovalAllowed = other.m_clientRoomRemovalAllowed;
@@ -271,6 +273,26 @@ float Room::getPlayerHealth(uint64_t clientId) const
     if (it != m_playerHealth.end())
         return it->second;
     return m_defaultHealth;
+}
+
+bool Room::isPlayerAlive(uint64_t clientId) const
+{
+    return getPlayerHealth(clientId) > 0.0f;
+}
+
+void Room::setDeadPlayersCanAct(bool allowed)
+{
+    m_deadPlayersCanAct.store(allowed);
+}
+
+bool Room::canDeadPlayersAct() const
+{
+    return m_deadPlayersCanAct.load();
+}
+
+bool Room::canPlayerAct(uint64_t playerId) const
+{
+    return isPlayerAlive(playerId) || m_deadPlayersCanAct.load();
 }
 
 bool Room::damagePlayer(uint64_t clientId, float damage)

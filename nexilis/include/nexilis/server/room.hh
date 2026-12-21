@@ -306,6 +306,19 @@ public:
     /// Get the health of a player. Returns default health if not yet tracked.
     float getPlayerHealth(uint64_t clientId) const;
 
+    /// True when the player's tracked health is greater than zero. Players
+    /// without a health entry are treated as alive.
+    bool isPlayerAlive(uint64_t clientId) const;
+
+    /// Client gameplay commands from dead players are rejected by default.
+    /// Games that intentionally let dead players move or act can opt back in.
+    /// Room management, chat, and information requests are unaffected.
+    void setDeadPlayersCanAct(bool allowed);
+    bool canDeadPlayersAct() const;
+    /// Convenience gate for command dispatch: true when the player is alive or
+    /// the room allows dead-player actions.
+    bool canPlayerAct(uint64_t playerId) const;
+
     /// Apply damage to a player. The player's health is clamped to 0.
     /// \return True if this call brought the player down to 0 health (i.e. the
     /// player was alive before this hit). Damaging an already-dead player is a
@@ -581,6 +594,7 @@ private:
     BroadcastHandler m_broadcastHandler;
     bool m_clientPositionAllowed = false;
     std::atomic<bool> m_legacyClientMovementAllowed{false};
+    std::atomic<bool> m_deadPlayersCanAct{false};
     bool m_clientObjectCreationAllowed = false;
     bool m_clientGameItemCreationAllowed = false;
     bool m_clientRoomRemovalAllowed = false;

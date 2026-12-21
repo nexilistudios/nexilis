@@ -389,6 +389,38 @@ client::ReadResult readClientMessage(client::ClientAPI& api, const boost::json::
     return api.readMessage(bytes);
 }
 
+/// Room command bytes: room / player_2D / shoot / direction vector.
+nx_data player2DShootBytes(const Vector2f& direction)
+{
+    nx_data bytes{static_cast<uint8_t>(CommandType::room),
+                  static_cast<uint8_t>(RoomCommandType::Root::player_2D),
+                  static_cast<uint8_t>(RoomCommandType::PlayerType::shoot)};
+    auto encoded = Util::convertToByteVector(direction);
+    bytes.insert(bytes.end(), encoded.begin(), encoded.end());
+    return bytes;
+}
+
+/// Room command bytes: room / player_3D / audio_event / sound / position.
+nx_data player3DAudioEventBytes(uint8_t sound, const Vector3f& position)
+{
+    nx_data bytes{static_cast<uint8_t>(CommandType::room),
+                  static_cast<uint8_t>(RoomCommandType::Root::player_3D),
+                  static_cast<uint8_t>(RoomCommandType::PlayerType::audio_event),
+                  sound};
+    auto encoded = Util::convertToByteVector(position);
+    bytes.insert(bytes.end(), encoded.begin(), encoded.end());
+    return bytes;
+}
+
+/// Room command bytes: room / player_3D / match_action / action.
+nx_data matchActionBytes(uint8_t action)
+{
+    return {static_cast<uint8_t>(CommandType::room),
+            static_cast<uint8_t>(RoomCommandType::Root::player_3D),
+            static_cast<uint8_t>(RoomCommandType::PlayerType::match_action),
+            action};
+}
+
 /// Parse wire JSON bytes (dropping the trailing newline, if any) to an object.
 boost::json::object parseMessage(const nx_data& data)
 {
@@ -604,6 +636,105 @@ TEST_F(GameplaySpecTest, RoomSendHandlesClientRemovedBeforeItsTurn)
     EXPECT_FALSE(targetSent);
     EXPECT_FALSE(server::ClientStorage::contains(TARGET_ID));
     m_target = nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// Dead-player gameplay gate
+// ---------------------------------------------------------------------------
+
+TEST_F(GameplaySpecTest, DeadPlayerGameplayCommandsRejectedByDefault)
+{
+    setUpRoom();
+    allowClientObjects();
+    allowClientGameItems();
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    room->setAvailableTeams({"Terrorist"});
+    room->setTeamSelectionHandler([](uint64_t, const std::string&)
+                                  { return true; });
+    room->setAudioEventHandler([](uint64_t, uint8_t, const Vector3f&)
+                               { return true; });
+    int actions = 0;
+    room->setActionHandler([&actions](server::Room&, uint64_t, uint8_t)
+                           {
+                               ++actions;
+                               return true; });
+    room->setBroadcastHandler([](uint64_t, const std::string&, bool)
+                              { return true; });
+
+    EXPECT_TRUE(room->isPlayerAlive(SENDER_ID));
+    EXPECT_FALSE(room->canDeadPlayersAct());
+    room->damagePlayer(SENDER_ID, DEFAULT_HEALTH);
+    EXPECT_FALSE(room->isPlayerAlive(SENDER_ID));
+    EXPECT_FALSE(room->canPlayerAct(SENDER_ID));
+
+    // All gameplay paths are denied before their handlers run.
+    EXPECT_EQ(read(player3DPositionBytes({1.0f, 0.0f, 0.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(player2DPositionBytes({1.0f, 0.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(player3DMovementBytes({10.0f, 0.0f, 0.0f}, 0.1f), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(player2DMovementBytes({1.0f, 0.0f}, 0.1f), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(player3DDimensionBytes({1.0f, 2.0f, 3.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(player2DDimensionBytes({1.0f, 2.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(shootBytes(TARGET_ID, 25.0f), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(player2DShootBytes({1.0f, 0.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(setTeamBytes("Terrorist"), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(player3DAudioEventBytes(1, {1.0f, 2.0f, 3.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(matchActionBytes(1), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(createObject3DBytes({1.0f, 2.0f, 3.0f}, {1.0f, 1.0f, 1.0f},
+                                       "objects/test.png"),
+                   *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(read(createGameItemBytes({1.0f, 2.0f, 3.0f}, {1.0f, 1.0f, 1.0f}), *m_sender),
+              server::CommandResult::invalid_input);
+    EXPECT_EQ(actions, 0);
+    EXPECT_FLOAT_EQ(m_sender->getObject3D().getPosition().x, 0.0f);
+
+    // Chat and information requests stay usable while dead.
+    const nx_data getClientIdBytes{static_cast<uint8_t>(CommandType::getting), 0, 0};
+    EXPECT_EQ(read(getClientIdBytes, *m_sender), server::CommandResult::success);
+    nx_data broadcastBytes{static_cast<uint8_t>(CommandType::room),
+                           static_cast<uint8_t>(RoomCommandType::Root::communication),
+                           static_cast<uint8_t>(RoomCommandType::Communication::broadcast)};
+    const std::string message = "waiting for respawn";
+    broadcastBytes.insert(broadcastBytes.end(), message.begin(), message.end());
+    EXPECT_EQ(read(broadcastBytes, *m_sender), server::CommandResult::success);
+}
+
+TEST_F(GameplaySpecTest, DeadPlayerGameplayCanBeReenabledOrResetByRespawn)
+{
+    setUpRoom();
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    int actions = 0;
+    room->setActionHandler([&actions](server::Room&, uint64_t, uint8_t)
+                           {
+                               ++actions;
+                               return true; });
+
+    room->damagePlayer(SENDER_ID, DEFAULT_HEALTH);
+    EXPECT_EQ(read(matchActionBytes(1), *m_sender), server::CommandResult::invalid_input);
+    EXPECT_EQ(actions, 0);
+
+    room->setDeadPlayersCanAct(true);
+    EXPECT_TRUE(room->canDeadPlayersAct());
+    EXPECT_TRUE(room->canPlayerAct(SENDER_ID));
+    EXPECT_EQ(read(matchActionBytes(1), *m_sender), server::CommandResult::success);
+    EXPECT_EQ(actions, 1);
+
+    room->setDeadPlayersCanAct(false);
+    room->resetPlayerHealth(SENDER_ID);
+    EXPECT_TRUE(room->isPlayerAlive(SENDER_ID));
+    EXPECT_EQ(read(matchActionBytes(1), *m_sender), server::CommandResult::success);
+    EXPECT_EQ(actions, 2);
 }
 
 // ---------------------------------------------------------------------------

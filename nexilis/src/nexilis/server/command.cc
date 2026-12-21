@@ -42,6 +42,41 @@ namespace
 constexpr unsigned kMaxRootAuthFailures = 5;
 constexpr auto kRootAuthWindow = std::chrono::minutes(10);
 constexpr size_t kMaxTrackedRootAuthAddresses = 4096;
+
+/// Commands that let a client move, mutate the world, or drive match state.
+/// These are gated by server-owned health before any gameplay handler runs.
+/// Room management, chat, and information requests are intentionally excluded.
+bool isDeadGatedGameplayCommand(const std::array<uint8_t, 4>& commandBytes)
+{
+    if (commandBytes[0] != static_cast<uint8_t>(CommandType::room))
+        return false;
+
+    const auto root = static_cast<RoomCommandType::Root>(commandBytes[1]);
+    if (root == RoomCommandType::Root::player_2D ||
+        root == RoomCommandType::Root::player_3D)
+    {
+        switch (static_cast<RoomCommandType::PlayerType>(commandBytes[2]))
+        {
+            case RoomCommandType::PlayerType::position:
+            case RoomCommandType::PlayerType::dimension:
+            case RoomCommandType::PlayerType::movement:
+            case RoomCommandType::PlayerType::shoot:
+            case RoomCommandType::PlayerType::set_team:
+            case RoomCommandType::PlayerType::audio_event:
+            case RoomCommandType::PlayerType::match_action:
+                return true;
+            // Respawn is for dead players; leaderboard is read-only.
+            case RoomCommandType::PlayerType::respawn:
+            case RoomCommandType::PlayerType::leaderboard:
+                return false;
+        }
+        return false;
+    }
+
+    return root == RoomCommandType::Root::object_2D ||
+           root == RoomCommandType::Root::object_3D ||
+           root == RoomCommandType::Root::game_item;
+}
 } // namespace
 
 struct Command::RootAuthState
@@ -115,6 +150,16 @@ try
     auto arg = static_cast<CommandType>(commandBytes[0]);
     auto arg2 = commandBytes[1];
     auto arg3 = commandBytes[2];
+
+    // Health is server-owned. Once a player reaches zero, deny client-driven
+    // gameplay before a handler can move them, mutate the room, or act in a
+    // match. Games with spectator/dead-player play can opt back in per room.
+    if (isDeadGatedGameplayCommand(commandBytes))
+    {
+        if (auto room = RoomStorage::getRoomById(user.getRoomId());
+            room && !room->canPlayerAct(user.getId()))
+            return CommandResult::invalid_input;
+    }
 
     // Authentication payloads contain credentials, so do not dump their bytes.
     if (arg == CommandType::authentication)
