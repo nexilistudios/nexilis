@@ -70,6 +70,12 @@ public:
     using Shot2DHandler = std::function<bool(uint64_t playerId, const Vector2f& direction)>;
     using AudioEventHandler = std::function<bool(uint64_t playerId, uint8_t sound,
                                                  const Vector3f& position)>;
+    /// Optional second gate that also receives the player's server-owned
+    /// position. Use it to reject sounds that do not originate near the
+    /// authoritative player state. A missing validator allows the event.
+    using AudioEventValidator = std::function<bool(uint64_t playerId, uint8_t sound,
+                                                   const Vector3f& claimedPosition,
+                                                   const Vector3f& serverPosition)>;
     enum class ObjectMutation
     {
         move,
@@ -466,6 +472,13 @@ public:
     /// Approve a 3D audio event using server-owned action and position state.
     /// A missing handler rejects the request.
     void setAudioEventHandler(AudioEventHandler handler);
+    /// Optional validator that compares the claimed sound position against the
+    /// server-owned player position. A missing validator allows the event.
+    void setAudioEventValidator(AudioEventValidator validator);
+    bool canEmitAudioEvent(uint64_t playerId, uint8_t sound, const Vector3f& claimedPosition,
+                           const Vector3f& serverPosition) const;
+    /// Compatibility overload: resolves the server position from stored client
+    /// state and applies the same handler and validator.
     bool canEmitAudioEvent(uint64_t playerId, uint8_t sound, const Vector3f& position) const;
     void setSpawnHandler(SpawnHandler handler);
     void spawnPlayer(uint64_t playerId);
@@ -581,6 +594,7 @@ private:
     ShotOcclusionHandler m_shotOcclusionHandler;
     Shot2DHandler m_shot2DHandler;
     AudioEventHandler m_audioEventHandler;
+    AudioEventValidator m_audioEventValidator;
     SpawnHandler m_spawnHandler;
     GameItemPickupHandler m_gameItemPickupHandler;
     Object2DCreationHandler m_object2DCreationHandler;

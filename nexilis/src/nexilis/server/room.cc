@@ -61,6 +61,7 @@ Room::Room(Room&& other)
       m_shotOcclusionHandler(std::move(other.m_shotOcclusionHandler)),
       m_shot2DHandler(std::move(other.m_shot2DHandler)),
       m_audioEventHandler(std::move(other.m_audioEventHandler)),
+      m_audioEventValidator(std::move(other.m_audioEventValidator)),
       m_spawnHandler(std::move(other.m_spawnHandler)),
       m_gameItemPickupHandler(std::move(other.m_gameItemPickupHandler)),
       m_object2DCreationHandler(std::move(other.m_object2DCreationHandler)),
@@ -115,6 +116,7 @@ Room& Room::operator=(Room&& other)
         m_shotOcclusionHandler = std::move(other.m_shotOcclusionHandler);
         m_shot2DHandler = std::move(other.m_shot2DHandler);
         m_audioEventHandler = std::move(other.m_audioEventHandler);
+        m_audioEventValidator = std::move(other.m_audioEventValidator);
         m_spawnHandler = std::move(other.m_spawnHandler);
         m_gameItemPickupHandler = std::move(other.m_gameItemPickupHandler);
         m_object2DCreationHandler = std::move(other.m_object2DCreationHandler);
@@ -624,9 +626,24 @@ void Room::setAudioEventHandler(AudioEventHandler handler)
 {
     m_audioEventHandler = std::move(handler);
 }
+void Room::setAudioEventValidator(AudioEventValidator validator)
+{
+    m_audioEventValidator = std::move(validator);
+}
+bool Room::canEmitAudioEvent(uint64_t playerId, uint8_t sound, const Vector3f& claimedPosition,
+                             const Vector3f& serverPosition) const
+{
+    if (!m_audioEventHandler || !m_audioEventHandler(playerId, sound, claimedPosition))
+        return false;
+    return !m_audioEventValidator ||
+           m_audioEventValidator(playerId, sound, claimedPosition, serverPosition);
+}
 bool Room::canEmitAudioEvent(uint64_t playerId, uint8_t sound, const Vector3f& position) const
 {
-    return m_audioEventHandler && m_audioEventHandler(playerId, sound, position);
+    Vector3f serverPosition;
+    if (auto shooter = ClientStorage::getClientById(playerId))
+        serverPosition = shooter->getObject3D().getPosition();
+    return canEmitAudioEvent(playerId, sound, position, serverPosition);
 }
 void Room::setSpawnHandler(SpawnHandler handler)
 {

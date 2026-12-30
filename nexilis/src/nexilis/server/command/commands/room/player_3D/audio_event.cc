@@ -55,7 +55,10 @@ CommandResult ServerImpl::room_player3d_audioEvent(const DefaultArgs& args)
         Log::error("AudioEvent: Room not found");
         return CommandResult::failure;
     }
-    if (!room->canEmitAudioEvent(user.getId(), sound, position))
+    // Pass the server-owned position so the optional validator can reject
+    // sounds that do not originate near the player's authoritative state.
+    if (!room->canEmitAudioEvent(user.getId(), sound, position,
+                                 user.getObject3D().getPosition()))
         return CommandResult::unauthorized;
 
     // Relay the event to the whole room; the emitting client ignores its own

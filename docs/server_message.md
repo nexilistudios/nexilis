@@ -858,8 +858,12 @@ ammo state. The server also applies the configured shooting rate limit. This
 visual command does not resolve hits or damage. Audio-event payloads require
 exactly one sound byte and three finite position floats within the configured
 world bounds; trailing bytes are rejected. The room must install
-`setAudioEventHandler` to approve the sound and position against server-owned
-game state before relay. Missing or rejecting handlers suppress those events.
+`setAudioEventHandler` to approve the sound and claimed position against
+server-owned game state before relay. An optional
+`setAudioEventValidator` receives the player ID, sound, claimed position, and
+the server-owned player position so the application can reject sounds that do
+not originate near the authoritative player state. A missing validator allows
+the event; missing or rejecting handlers/validators suppress it.
 
 These checks bound numerical inputs. Applications must decide which client
 requests represent legitimate character, weapon, and sound events. Configure

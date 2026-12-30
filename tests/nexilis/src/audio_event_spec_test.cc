@@ -209,6 +209,39 @@ TEST_F(AudioEventSpecTest, RequiresServerApproval)
     EXPECT_EQ(messages.size(), 1);
 }
 
+TEST_F(AudioEventSpecTest, ValidatorCanCompareClaimedAndServerPositions)
+{
+    setUpRoom();
+    auto room = server::RoomStorage::getRoomById(ROOM_ID);
+    auto messages = receivedMessages(*m_other);
+    m_sender->getObject3D().setPosition({10.0f, 0.0f, 0.0f});
+    room->setAudioEventHandler([](uint64_t, uint8_t, const Vector3f&)
+                               { return true; });
+
+    Vector3f seenClaimed;
+    Vector3f seenServer;
+    room->setAudioEventValidator([&](uint64_t playerId, uint8_t sound,
+                                     const Vector3f& claimed,
+                                     const Vector3f& serverPos)
+                                 {
+        EXPECT_EQ(playerId, SENDER_ID);
+        EXPECT_EQ(sound, SOUND);
+        seenClaimed = claimed;
+        seenServer = serverPos;
+        const float dx = claimed.x - serverPos.x;
+        return dx * dx <= 4.0f; });
+
+    EXPECT_EQ(command.read(audioEventBytes(SOUND, {20.0f, 0.0f, 0.0f}), *m_sender, protocol, 1),
+              server::CommandResult::unauthorized);
+    EXPECT_FLOAT_EQ(seenClaimed.x, 20.0f);
+    EXPECT_FLOAT_EQ(seenServer.x, 10.0f);
+    EXPECT_TRUE(messages.empty());
+
+    EXPECT_EQ(command.read(audioEventBytes(SOUND, {11.0f, 0.0f, 0.0f}), *m_sender, protocol, 2),
+              server::CommandResult::success);
+    EXPECT_EQ(messages.size(), 1);
+}
+
 TEST_F(AudioEventSpecTest, PacketWireFormat)
 {
     client::ClientConfig config;
